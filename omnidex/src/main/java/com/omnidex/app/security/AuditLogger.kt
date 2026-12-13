@@ -9,11 +9,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Local-only, append-only audit log. Records unlock success/failure, copy,
- * key access, export/import, and rotation events. Never leaves the device.
- * Stored encrypted so even a rooted attacker can't read plaintext history.
+ * key access, export/import, rotation and canary events. Never leaves the
+ * device. Lines are sealed with the app's Keystore key so a copied file does
+ * not reveal entry titles or usage history.
  */
 object AuditLogger {
 
@@ -31,6 +34,9 @@ object AuditLogger {
 
     private const val FILE_NAME = "audit.log"
     private const val MAX_ENTRIES = 500
+    private const val V2_PREFIX = "v2:"
+    private const val GCM_TAG_LENGTH = 128
+    private const val GCM_IV_LENGTH = 12
 
     private val buffer = ConcurrentLinkedQueue<String>()
 
@@ -45,11 +51,9 @@ object AuditLogger {
 
     private fun appendToFile(context: Context, line: String) {
         try {
-            val file = File(context.filesDir, FILE_NAME)
-            val masterKey = getOrCreateMasterKey() ?: return
-            val enc = CryptoManager.encrypt(line, masterKey)
-            file.appendText(enc + "\n")
-        } catch (e: Exception) {
+            val encrypted = seal(line) ?: return
+            File(context.filesDir, FILE_NAME).appendText(encrypted + "\n")
+        } catch (_: Exception) {
             // best-effort; never crash the app over audit logging
         }
     }
@@ -57,20 +61,36 @@ object AuditLogger {
     fun readAll(context: Context): List<String> {
         val file = File(context.filesDir, FILE_NAME)
         if (!file.exists()) return emptyList()
-        val masterKey = getOrCreateMasterKey() ?: return emptyList()
         return file.readLines().mapNotNull { line ->
-            try { CryptoManager.decrypt(line, masterKey) } catch (e: Exception) { null }
+            if (line.startsWith(V2_PREFIX)) unseal(line.removePrefix(V2_PREFIX))
+            else legacyDecrypt(line)
         }
     }
 
-    private fun getOrCreateMasterKey(): ByteArray? {
-        // audit log is encrypted with a device-bound key derived from the
-        // Keystore master key if available, else a random device-id salt.
-        return try {
-            val salt = byteArrayOf(0x01, 0x02, 0x03, 0x04)
-            CryptoManager.deriveMasterKey("audit".toCharArray(), salt)
-        } catch (e: Exception) {
-            null
-        }
-    }
+    private fun seal(line: String): String? = runCatching {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, KeyStoreManager.getOrCreateMasterKey())
+        val ciphertext = cipher.doFinal(line.toByteArray(Charsets.UTF_8))
+        V2_PREFIX + Base64.encodeToString(cipher.iv + ciphertext, Base64.NO_WRAP)
+    }.getOrNull()
+
+    private fun unseal(blobB64: String): String? = runCatching {
+        val blob = Base64.decode(blobB64, Base64.NO_WRAP)
+        val iv = blob.copyOfRange(0, GCM_IV_LENGTH)
+        val ciphertext = blob.copyOfRange(GCM_IV_LENGTH, blob.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            KeyStoreManager.getOrCreateMasterKey(),
+            GCMParameterSpec(GCM_TAG_LENGTH, iv)
+        )
+        String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+    }.getOrNull()
+
+    /** Reads logs written before the v2 Keystore format. */
+    private fun legacyDecrypt(line: String): String? = runCatching {
+        val salt = byteArrayOf(0x01, 0x02, 0x03, 0x04)
+        val key = CryptoManager.deriveMasterKey("audit".toCharArray(), salt)
+        CryptoManager.decrypt(line, key)
+    }.getOrNull()
 }

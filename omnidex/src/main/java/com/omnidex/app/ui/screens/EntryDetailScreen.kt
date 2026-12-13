@@ -21,10 +21,13 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -33,11 +36,13 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,12 +59,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.domain.EntryType
 import com.omnidex.app.domain.AiCatalog
+import com.omnidex.app.domain.Severity
 import com.omnidex.app.domain.ServiceProfiles
 import com.omnidex.app.domain.TypeFields
 import com.omnidex.app.domain.VaultEntry
 import com.omnidex.app.ui.brand.BrandCatalog
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.BrandTile
+import com.omnidex.app.ui.components.ExpressiveTextField
 import com.omnidex.app.ui.components.PrimaryButton
 import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.SettingsRow
@@ -85,7 +92,17 @@ fun EntryDetailScreen(
     onDelete: () -> Unit,
     onRegenerate: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    extras: Map<String, String> = emptyMap()
+    extras: Map<String, String> = emptyMap(),
+    derivedEntries: List<VaultEntry> = emptyList(),
+    isComposerEnabled: Boolean = false,
+    requiresBiometric: Boolean = false,
+    policyDeniedReason: String? = null,
+    onAuthenticate: (onSuccess: () -> Unit) -> Unit = { action -> action() },
+    onOpenHistory: () -> Unit = {},
+    onOpenComposite: () -> Unit = {},
+    onDeriveToken: (String, String, Int, Int) -> String? = { _, _, _, _ -> null },
+    onCopyDerived: (VaultEntry) -> Unit = {},
+    onRevokeDerived: (VaultEntry) -> Unit = {}
 ) {
     val colors = OmniDexTheme.colors
     val type = EntryType.from(entry.type)
@@ -93,7 +110,36 @@ fun EntryDetailScreen(
     var revealed by remember(entry.id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmRegenerate by remember { mutableStateOf(false) }
-    val plaintext = remember(entry.id, entry.secret) { secretPlain() }
+    var plaintext by remember(entry.id, entry.secret) { mutableStateOf("") }
+    var plaintextLoaded by remember(entry.id, entry.secret) { mutableStateOf(false) }
+    var showDerive by remember { mutableStateOf(false) }
+    var deriveLabel by remember { mutableStateOf("") }
+    var deriveScope by remember { mutableStateOf("read-only") }
+    var deriveDays by remember { mutableStateOf("") }
+    var deriveUses by remember { mutableStateOf("") }
+    var deriveError by remember { mutableStateOf<String?>(null) }
+
+    fun loadPlaintext() {
+        plaintext = secretPlain()
+        plaintextLoaded = true
+    }
+
+    fun requestReveal() {
+        if (policyDeniedReason != null) return
+        if (revealed) {
+            revealed = false
+            return
+        }
+        val show = {
+            if (!plaintextLoaded) loadPlaintext()
+            revealed = true
+        }
+        if (requiresBiometric) onAuthenticate(show) else show()
+    }
+
+    if (!type.isSecret) {
+        LaunchedEffect(entry.id, entry.secret) { loadPlaintext() }
+    }
 
     AppBackground(Modifier.fillMaxSize()) {
         Column(
@@ -181,18 +227,37 @@ fun EntryDetailScreen(
                 }
             }
 
+            if (entry.isCanary) {
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TagPill("CANARY TRIPWIRE", color = colors.error.copy(alpha = 0.18f))
+                    if (entry.policy.isNotEmpty()) TagPill("${entry.policy.size} policies")
+                }
+            }
+
             Spacer(Modifier.height(18.dp))
             ValueCard(
                 type = type,
                 value = plaintext,
+                loaded = plaintextLoaded,
                 revealed = revealed,
-                onReveal = { revealed = !revealed },
+                onReveal = { requestReveal() },
                 onCopy = onCopy
             )
 
+            policyDeniedReason?.let { reason ->
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Access blocked by policy: $reason",
+                    color = colors.error,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 6.dp)
+                )
+            }
+
             // Type-specific detail blocks
             if (type == EntryType.COLOR) {
-                val colorHex = entry.secret
+                val colorHex = plaintext
                 val color = TypeFields.colorOf(colorHex)
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -323,6 +388,148 @@ fun EntryDetailScreen(
             }
 
             Spacer(Modifier.height(14.dp))
+            if (type == EntryType.COMPOSITE && isComposerEnabled) {
+                SettingsRow(
+                    title = "Synthetic Composer",
+                    supporting = "Generate an artifact from the bound vault entries",
+                    leading = { Icon(Icons.Rounded.Code, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
+                    onClick = onOpenComposite
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            if (type.isSecret && !entry.isDerived) {
+                SettingsRow(
+                    title = "Derive a scoped token",
+                    supporting = "Create a limited child token from this credential",
+                    leading = { Icon(Icons.Rounded.CallSplit, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
+                    onClick = { showDerive = true }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            if (entry.history.isNotEmpty()) {
+                SettingsRow(
+                    title = "Version history",
+                    supporting = "${entry.history.size} saved versions · restore after a bad edit",
+                    leading = { Icon(Icons.Rounded.History, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
+                    onClick = onOpenHistory
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            if (entry.policy.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                SectionTitle("Access policy")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                        .background(colors.row)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    entry.policy.forEach { policy ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TagPill(policy.type.name.replace('_', ' '))
+                            if (!policy.enabled) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("off", color = colors.textTertiary, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (requiresBiometric) {
+                        Text(
+                            "Biometric confirmation is required before revealing or copying.",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            if (entry.lintFlags.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Health checks · ${entry.lintFlags.size}")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    entry.lintFlags.forEach { flag ->
+                        val tint = when (flag.severity) {
+                            Severity.CRITICAL -> colors.error
+                            Severity.WARNING -> colors.warning
+                            else -> colors.accent
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                                .background(colors.row)
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(Icons.Rounded.Warning, null, tint = tint, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(flag.message, color = colors.textPrimary, fontSize = 13.sp)
+                                flag.remediation?.let {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(it, color = colors.textSecondary, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (derivedEntries.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("Derived tokens · ${derivedEntries.size}")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    derivedEntries.forEach { child ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                                .background(colors.row)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.CallSplit,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    child.title,
+                                    color = colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (child.isExpired()) TagPill("Expired", color = colors.error.copy(alpha = 0.18f))
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "Expires ${expiryLabel(child)} · OmniDex-managed, not provider-issued",
+                                color = colors.textSecondary,
+                                fontSize = 11.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onCopyDerived(child) }) {
+                                    Text("Copy", color = colors.accent, fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { onRevokeDerived(child) }) {
+                                    Text("Revoke", color = colors.error, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
             SectionTitle("Usage")
             SettingsRow(
                 title = entry.usage.ifBlank { "No usage notes yet" },
@@ -440,12 +647,84 @@ fun EntryDetailScreen(
             containerColor = colors.rowStrong
         )
     }
+
+    if (showDerive) {
+        AlertDialog(
+            onDismissRequest = { showDerive = false },
+            title = { Text("Derive a scoped token") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "The new value is an OmniDex-managed HMAC of this secret. It is not issued by the provider and will not be accepted by their API.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    ExpressiveTextField(
+                        value = deriveLabel,
+                        onValueChange = { deriveLabel = it },
+                        label = "Label",
+                        placeholder = "ci-deploy"
+                    )
+                    ExpressiveTextField(
+                        value = deriveScope,
+                        onValueChange = { deriveScope = it },
+                        label = "Scope",
+                        placeholder = "read-only"
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ExpressiveTextField(
+                            value = deriveDays,
+                            onValueChange = { deriveDays = it.filter(Char::isDigit) },
+                            label = "Expires in days",
+                            placeholder = "0 = never",
+                            modifier = Modifier.weight(1f),
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        )
+                        ExpressiveTextField(
+                            value = deriveUses,
+                            onValueChange = { deriveUses = it.filter(Char::isDigit) },
+                            label = "Max copies",
+                            placeholder = "0 = unlimited",
+                            modifier = Modifier.weight(1f),
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                        )
+                    }
+                    deriveError?.let { Text(it, color = colors.error, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val error = onDeriveToken(
+                        deriveLabel.ifBlank { "scoped" },
+                        deriveScope.ifBlank { "read-only" },
+                        deriveDays.toIntOrNull() ?: 0,
+                        deriveUses.toIntOrNull() ?: 0
+                    )
+                    if (error == null) {
+                        showDerive = false
+                        deriveError = null
+                        deriveLabel = ""
+                        deriveScope = "read-only"
+                        deriveDays = ""
+                        deriveUses = ""
+                    } else {
+                        deriveError = error
+                    }
+                }) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDerive = false }) { Text("Cancel") }
+            },
+            containerColor = colors.rowStrong
+        )
+    }
 }
 
 @Composable
 private fun ValueCard(
     type: EntryType,
     value: String,
+    loaded: Boolean,
     revealed: Boolean,
     onReveal: () -> Unit,
     onCopy: () -> Unit
@@ -491,11 +770,13 @@ private fun ValueCard(
         }
         Spacer(Modifier.height(10.dp))
 
-        val masked = if (value.length <= 8) "••••••••" else value.take(4) + "••••••••••" + value.takeLast(4)
+        val masked = if (!loaded || value.isEmpty()) "••••••••••••"
+        else if (value.length <= 8) "••••••••" else value.take(4) + "••••••••••" + value.takeLast(4)
         SelectionContainer(modifier = Modifier.horizontalScroll(rememberScrollState())) {
             Text(
                 text = when {
-                    revealed || type == EntryType.LINK || type == EntryType.NOTE || type == EntryType.JSON -> value.ifBlank { "—" }
+                    revealed || type == EntryType.LINK || type == EntryType.NOTE || type == EntryType.JSON ->
+                        value.ifBlank { if (loaded) "—" else "••••••••••••" }
                     else -> masked
                 },
                 color = colors.textPrimary,

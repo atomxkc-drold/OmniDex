@@ -1,0 +1,104 @@
+# OmniDex
+
+A local-first Android vault for the credentials developers actually handle:
+API keys, bearer tokens, JSON service accounts, SSH/ADB targets, secure notes,
+AI prompts and composite artifacts.
+
+There is no account, no telemetry, no sync server and no network-backed vault.
+Everything lives on the device, encrypted with a key derived from the master
+password.
+
+## Security model
+
+- **Vault data** is stored as a single JSON blob inside app-private storage.
+  The blob is sealed with an Android Keystore AES-256-GCM key, and every secret
+  value is encrypted again with the password-derived master key.
+- **Master key**: PBKDF2-HMAC-SHA256 (100,000 iterations) over a random salt.
+  Password verification uses an HMAC verifier, not a stored key.
+- **Unlock**: password, or a Keystore-wrapped copy of the master key gated by
+  biometrics / device credential.
+- **Clipboard**: secrets are copied through `ClipboardGuard` and cleared after
+  45 seconds when that setting is enabled.
+- **Screenshots**: `FLAG_SECURE` is on unless the user explicitly allows
+  screenshots.
+- **Exports** use a separate passphrase with AES-256-GCM and
+  PBKDF2-HMAC-SHA256 (150,000 iterations).
+- **No sensitive logging**: audit events store entry titles and event names,
+  never secret values.
+
+Threat model: someone with the unlocked device or a backup of app storage.
+Rooted-device and emulator checks are advisory; a compromised OS can always
+observe the UI.
+
+## Features
+
+### Vault
+- 17 entry types, 50+ provider profiles, custom brand icons.
+- Encryption at rest, burn-after-read entries, expiry dates, favourites,
+  tags, categories, search, swipe actions.
+- Encrypted export/import with an independent passphrase.
+
+### Security
+- Biometric / device-credential unlock with Keystore-wrapped master key.
+- Policy-gated access per entry: time window, biometric confirmation,
+  charging-only, deny-if-rooted, deny-if-screenshots-allowed.
+- Canary tripwires with an on-device event log.
+- Credential health linting: entropy, weak patterns, placeholders, expiry,
+  rotation age, short secrets, JWT detection.
+- Credential Time-Machine: encrypted snapshots and one-tap restore.
+- Credential Mesh: dependency graph built from entry metadata.
+
+### Intelligence (all on-device)
+- Context-aware projection: suggests credentials based on the foreground app
+  and clipboard MIME types.
+- Ephemeral sessions: time-limited copies with an audit trail.
+- Synthetic Composer: renders `{{binding.field}}` / `{{entry:ID:field}}`
+  templates into config artifacts and copies them without persisting them.
+- Derived tokens: scoped HMAC child tokens with expiry and copy limits.
+  These are OmniDex-managed identifiers, not provider-issued credentials.
+
+### Not included on purpose
+- No cloud sync, telemetry, analytics or third-party SDKs.
+- No QR/NFC transfer yet. Earlier placeholder code was removed rather than
+  shipping fake cryptography. Use the encrypted export/import flow.
+
+## Build
+
+Requirements: JDK 17, Android SDK platform 34 and build-tools 34.0.0.
+
+```sh
+export ANDROID_HOME="$HOME/android-sdk"
+sh ./gradlew :omnidex:testDebugUnitTest
+sh ./gradlew :omnidex:assembleDebug
+```
+
+The debug APK is written to
+`omnidex/build/outputs/apk/debug/omnidex-debug.apk`.
+
+On this machine the wrapper script must be launched with `sh` because
+`/usr/bin/env` is unavailable. The SDK's `aapt2` is x86-64, so Termux builds also
+need an aarch64 override in `~/.gradle/gradle.properties`:
+
+```properties
+android.aapt2FromMavenOverride=/data/user/0/ai.antigem/files/usr/bin/aapt2
+```
+
+## Project layout
+
+```
+omnidex/src/main/java/com/omnidex/app/
+  crypto/      AES-GCM, PBKDF2, Keystore wrapping, export, token derivation
+  data/        settings, sealed preferences, vault repository
+  domain/      models, provider catalog, app catalog
+  security/    access policies, linting, canaries, composer, mesh, audit
+  ui/          Compose screens, components, theme, view model
+```
+
+## Known limitations
+
+- Internal preference and Keystore aliases still use the historic
+  `ipafetch_*` names so existing vaults keep opening. Changing them needs a
+  tested migration.
+- Derived tokens are HMACs of the root secret and cannot be validated by a
+  remote provider.
+- No automatic backup. Export the encrypted vault yourself.

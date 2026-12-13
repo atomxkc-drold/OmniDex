@@ -5,30 +5,55 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.omnidex.app.security.AuditLogger
 import com.omnidex.app.ui.components.GlassSurface
+import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.theme.OmniDexTheme
+import org.json.JSONObject
 
 @Composable
 fun CanaryEventScreen(
     onBack: () -> Unit
 ) {
     val colors = OmniDexTheme.colors
-    
+    val context = LocalContext.current
+    val events = remember {
+        AuditLogger.readAll(context)
+            .mapNotNull { line ->
+                val parts = line.split(" | ", limit = 3)
+                if (parts.size < 2 || parts[1] != "canary_trip") return@mapNotNull null
+                val detail = runCatching { JSONObject(parts.getOrElse(2) { "{}" }) }.getOrNull()
+                CanaryEvent(
+                    timestamp = parts[0],
+                    vector = detail?.optString("vector").orEmpty().ifBlank { "UNKNOWN" },
+                    title = detail?.optString("title").orEmpty().ifBlank {
+                        detail?.optString("entryId")?.takeIf { it.isNotBlank() && it != "0" }
+                            ?.let { "Entry #$it" } ?: "Vault-wide"
+                    }
+                )
+            }
+            .reversed()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -43,24 +68,88 @@ fun CanaryEventScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
             }
-            Text(
-                text = "Canary Events",
-                color = colors.textPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Canary events",
+                    color = colors.textPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (events.isEmpty()) "No trips recorded" else "${events.size} trip(s) recorded",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
         }
-        
+
         Text(
-            text = "No canary trips recorded",
+            "A trip means a fake credential was copied, exported, imported or injected. It does not leave the device.",
             color = colors.textSecondary,
-            fontSize = 13.sp
+            fontSize = 12.sp
         )
-        
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Events would be populated from AuditLogger
+
+        if (events.isEmpty()) {
+            GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.height(30.dp)
+                    )
+                    Text("No canary trips", color = colors.textPrimary, fontWeight = FontWeight.Medium)
+                    Text(
+                        "Plant a canary from Settings → Security and watch this space.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            return@Column
+        }
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(events) { event ->
+                GlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.BugReport,
+                                contentDescription = null,
+                                tint = colors.error,
+                                modifier = Modifier.height(16.dp)
+                            )
+                            Text(
+                                text = event.title,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TagPill(event.vector, color = colors.error.copy(alpha = 0.18f))
+                        }
+                        Text(event.timestamp, color = colors.textSecondary, fontSize = 11.sp)
+                    }
+                }
+            }
         }
     }
 }
+
+private data class CanaryEvent(
+    val timestamp: String,
+    val vector: String,
+    val title: String
+)

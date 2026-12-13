@@ -10,21 +10,25 @@ import javax.crypto.spec.SecretKeySpec
  * derived master key, so it cannot be replayed to reconstruct the key.
  */
 object PasswordVerifier {
+    private const val LABEL = "omnidex-verifier-v1"
+    private const val LEGACY_LABEL = "ipafetch-verifier-v1"
 
-    private const val LABEL = "ipafetch-verifier-v1"
-
-    fun create(masterKey: ByteArray): String {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(masterKey, "HmacSHA256"))
-        return KeyStoreManager.toB64(mac.doFinal(LABEL.toByteArray(Charsets.UTF_8)))
-    }
+    fun create(masterKey: ByteArray): String = hmac(masterKey, LABEL)
 
     fun matches(masterKey: ByteArray, stored: String?): Boolean {
         if (stored.isNullOrBlank()) return false
-        val candidate = create(masterKey)
-        return MessageDigest.isEqual(
-            candidate.toByteArray(Charsets.UTF_8),
-            stored.toByteArray(Charsets.UTF_8)
-        )
+        // Vaults created before the rebrand used a different label. Accept
+        // both so an upgrade never locks anyone out.
+        return constantTimeEquals(create(masterKey), stored) ||
+            constantTimeEquals(hmac(masterKey, LEGACY_LABEL), stored)
     }
+
+    private fun hmac(masterKey: ByteArray, label: String): String {
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(masterKey, "HmacSHA256"))
+        return KeyStoreManager.toB64(mac.doFinal(label.toByteArray(Charsets.UTF_8)))
+    }
+
+    private fun constantTimeEquals(a: String, b: String): Boolean =
+        MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
 }

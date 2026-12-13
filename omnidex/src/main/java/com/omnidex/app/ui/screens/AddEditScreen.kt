@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -40,7 +43,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.crypto.CryptoManager
+import com.omnidex.app.domain.AccessPolicy
+import com.omnidex.app.domain.AccessPolicyType
 import com.omnidex.app.domain.AiCatalog
 import com.omnidex.app.domain.CustomLogos
 import com.omnidex.app.domain.EntryCategories
@@ -95,6 +102,7 @@ fun AddEditScreen(
     initialBrandId: String? = null,
     knownTags: List<String> = emptyList(),
     existingExtras: Map<String, String> = emptyMap(),
+    allEntries: List<VaultEntry> = emptyList(),
     onSave: (VaultEntry, String?, Map<String, String>) -> Unit,
     onCancel: () -> Unit,
     onDelete: (() -> Unit)? = null
@@ -136,6 +144,46 @@ fun AddEditScreen(
     var isTemplate by remember(existing?.id) { mutableStateOf(existing?.isTemplate ?: false) }
     var burnAfterRead by remember(existing?.id) { mutableStateOf(existing?.burnAfterRead ?: false) }
     var selectedTemplate by remember { mutableStateOf("Blank") }
+
+    // Synthetic Composer
+    var compositeTemplate by remember(existing?.id) { mutableStateOf(existing?.compositeTemplate ?: "") }
+    var compositeBindings by remember(existing?.id) {
+        mutableStateOf(existing?.compositeBindings ?: emptyMap())
+    }
+    var showBinding by remember { mutableStateOf(false) }
+    var bindingName by remember { mutableStateOf("") }
+    var bindingEntryId by remember { mutableStateOf<Long?>(null) }
+
+    // Access policies
+    val existingPolicies = existing?.policy ?: emptyList()
+    var showPolicy by remember { mutableStateOf(false) }
+    var policyTime by remember(existing?.id) {
+        mutableStateOf(existingPolicies.any { it.type == AccessPolicyType.TIME_WINDOW && it.enabled })
+    }
+    var policyStart by remember(existing?.id) {
+        mutableStateOf(existingPolicies.firstOrNull { it.type == AccessPolicyType.TIME_WINDOW }?.params?.get("startHour") ?: "9")
+    }
+    var policyEnd by remember(existing?.id) {
+        mutableStateOf(existingPolicies.firstOrNull { it.type == AccessPolicyType.TIME_WINDOW }?.params?.get("endHour") ?: "18")
+    }
+    var policyWeekdays by remember(existing?.id) {
+        mutableStateOf(
+            existingPolicies.firstOrNull { it.type == AccessPolicyType.TIME_WINDOW }
+                ?.params?.get("weekdaysOnly")?.toBoolean() ?: true
+        )
+    }
+    var policyBiometric by remember(existing?.id) {
+        mutableStateOf(existingPolicies.any { it.type == AccessPolicyType.REQUIRE_BIOMETRIC && it.enabled })
+    }
+    var policyCharging by remember(existing?.id) {
+        mutableStateOf(existingPolicies.any { it.type == AccessPolicyType.REQUIRE_CHARGING && it.enabled })
+    }
+    var policyRooted by remember(existing?.id) {
+        mutableStateOf(existingPolicies.any { it.type == AccessPolicyType.DENY_IF_ROOTED && it.enabled })
+    }
+    var policyScreenshot by remember(existing?.id) {
+        mutableStateOf(existingPolicies.any { it.type == AccessPolicyType.DENY_IF_SCREEN_CAPTURE && it.enabled })
+    }
 
     var error by remember { mutableStateOf<String?>(null) }
     var pickerOpen by remember { mutableStateOf(existing == null && initialBrandId == null) }
@@ -210,19 +258,47 @@ fun AddEditScreen(
             if (type == EntryType.CONTEXT || type == EntryType.PROMPT || type == EntryType.SKILL || type == EntryType.COMMAND) {
                 item {
                     val templates = listOf("Blank", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "CURSOR RULES", "Custom Command", "Agent Skill", "System Prompt", "User Prompt")
-                    SettingsRow(
-                        title = "Context Template",
-                        supporting = selectedTemplate,
-                        leading = {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        },
-                        onClick = { }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Context template", color = colors.textSecondary, fontSize = 12.sp)
+                        ChipRow(
+                            options = templates,
+                            selected = selectedTemplate,
+                            label = { it },
+                            onSelect = { choice ->
+                                selectedTemplate = choice
+                                when (choice) {
+                                    "Blank" -> {
+                                        fileNameHint = ""
+                                        contextKind = null
+                                        isTemplate = false
+                                    }
+                                    "AGENTS.md", "CLAUDE.md", "GEMINI.md", "CURSOR RULES" -> {
+                                        fileNameHint = choice
+                                        contextKind = "instructions"
+                                        isTemplate = true
+                                    }
+                                    "Agent Skill" -> {
+                                        contextKind = "skill"
+                                        isTemplate = true
+                                    }
+                                    "System Prompt", "User Prompt" -> {
+                                        contextKind = "prompt"
+                                        isTemplate = true
+                                    }
+                                    "Custom Command" -> {
+                                        contextKind = "command"
+                                        isTemplate = false
+                                    }
+                                }
+                            }
+                        )
+                        Text(
+                            if (fileNameHint.isBlank()) "Pick a starting shape, then write the content below."
+                            else "Saved as $fileNameHint · ${contextKind ?: "context"}",
+                            color = colors.textSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
 
@@ -599,6 +675,69 @@ fun AddEditScreen(
                 }
             }
 
+            if (type == EntryType.COMPOSITE) {
+                item {
+                    ExpressiveTextField(
+                        value = compositeTemplate,
+                        onValueChange = { compositeTemplate = it },
+                        label = "Composite template",
+                        placeholder = "{{server.secret}}",
+                        singleLine = false,
+                        monospace = true,
+                        minHeight = 150
+                    )
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Bindings", color = colors.textSecondary, fontSize = 12.sp)
+                        if (compositeBindings.isEmpty()) {
+                            Text(
+                                "No bindings yet. Add one, then reference it as {{name.secret}}.",
+                                color = colors.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        compositeBindings.forEach { (name, id) ->
+                            val source = allEntries.firstOrNull { it.id.toString() == id }
+                            SettingsRow(
+                                title = name,
+                                supporting = (source?.title?.ifBlank { "Entry #$id" } ?: "Missing entry #$id") +
+                                    " · tap to remove",
+                                onClick = { compositeBindings = compositeBindings - name }
+                            )
+                        }
+                        SettingsRow(
+                            title = "Add binding",
+                            supporting = "Map a template name to a vault entry",
+                            onClick = {
+                                bindingName = ""
+                                bindingEntryId = null
+                                showBinding = true
+                            }
+                        )
+                    }
+                }
+            }
+
+            item {
+                val count = listOf(
+                    policyTime, policyBiometric, policyCharging, policyRooted, policyScreenshot
+                ).count { it }
+                SettingsRow(
+                    title = "Access policies",
+                    supporting = if (count == 0) "No extra gates · tap to add" else "$count active",
+                    leading = {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (count == 0) colors.textSecondary else colors.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    },
+                    onClick = { showPolicy = true }
+                )
+            }
+
             item {
                 ErrorLine(error)
                 Spacer(Modifier.height(6.dp))
@@ -607,12 +746,30 @@ fun AddEditScreen(
                     onClick = {
                         val problem = when {
                             title.isBlank() -> "Give the entry a title"
+                            type == EntryType.COMPOSITE && compositeTemplate.isBlank() ->
+                                "Add a composite template"
                             type == EntryType.JSON && secret.isNotBlank() && !isValidJson(secret) ->
                                 "That JSON does not parse"
                             else -> null
                         }
                         error = problem
                         if (problem == null) {
+                            val policies = buildList {
+                                if (policyTime) add(
+                                    AccessPolicy(
+                                        type = AccessPolicyType.TIME_WINDOW,
+                                        params = mapOf(
+                                            "startHour" to (policyStart.toIntOrNull()?.toString() ?: "9"),
+                                            "endHour" to (policyEnd.toIntOrNull()?.toString() ?: "18"),
+                                            "weekdaysOnly" to policyWeekdays.toString()
+                                        )
+                                    )
+                                )
+                                if (policyBiometric) add(AccessPolicy(type = AccessPolicyType.REQUIRE_BIOMETRIC))
+                                if (policyCharging) add(AccessPolicy(type = AccessPolicyType.REQUIRE_CHARGING))
+                                if (policyRooted) add(AccessPolicy(type = AccessPolicyType.DENY_IF_ROOTED))
+                                if (policyScreenshot) add(AccessPolicy(type = AccessPolicyType.DENY_IF_SCREEN_CAPTURE))
+                            }
                             val entry = (existing ?: VaultEntry()).copy(
                                 title = title.trim(),
                                 brandId = brandId,
@@ -635,7 +792,10 @@ fun AddEditScreen(
                                 projectScope = projectScope.takeIf { it.isNotBlank() },
                                 fileNameHint = fileNameHint.takeIf { it.isNotBlank() },
                                 isTemplate = isTemplate,
-                                burnAfterRead = burnAfterRead
+                                burnAfterRead = burnAfterRead,
+                                policy = policies,
+                                compositeTemplate = if (type == EntryType.COMPOSITE) compositeTemplate else "",
+                                compositeBindings = if (type == EntryType.COMPOSITE) compositeBindings else emptyMap()
                             )
                             onSave(entry, secret.takeIf { it.isNotBlank() }, extras.filterValues { it.isNotBlank() })
                         }
@@ -689,6 +849,135 @@ fun AddEditScreen(
             onDismiss = { showDate = false },
             onPick = { expiresAt = it }
         )
+    }
+    if (showBinding) {
+        AlertDialog(
+            onDismissRequest = { showBinding = false },
+            title = { Text("Add binding") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ExpressiveTextField(
+                        value = bindingName,
+                        onValueChange = { bindingName = it.filter { c -> c.isLetterOrDigit() || c == '_' } },
+                        label = "Template name",
+                        placeholder = "server"
+                    )
+                    Text("Choose an entry", color = colors.textSecondary, fontSize = 12.sp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val candidates = allEntries.filter { it.typeValue != EntryType.COMPOSITE }
+                        if (candidates.isEmpty()) {
+                            Text("No other entries yet.", color = colors.textSecondary, fontSize = 12.sp)
+                        }
+                        candidates.forEach { candidate ->
+                            val selected = bindingEntryId == candidate.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                                    .background(if (selected) colors.accentSoft else colors.row)
+                                    .clickable { bindingEntryId = candidate.id }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    candidate.title.ifBlank { "Entry #${candidate.id}" },
+                                    color = if (selected) colors.accent else colors.textPrimary,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("#${candidate.id}", color = colors.textSecondary, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = bindingName.isNotBlank() && bindingEntryId != null,
+                    onClick = {
+                        val id = bindingEntryId
+                        if (id != null) {
+                            compositeBindings = compositeBindings + (bindingName.trim() to id.toString())
+                            showBinding = false
+                        }
+                    }
+                ) { Text("Add") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBinding = false }) { Text("Cancel") }
+            },
+            containerColor = colors.rowStrong
+        )
+    }
+    if (showPolicy) {
+        AlertDialog(
+            onDismissRequest = { showPolicy = false },
+            title = { Text("Access policies") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    PolicyToggle("Business-hours window", policyTime) { policyTime = it }
+                    if (policyTime) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExpressiveTextField(
+                                value = policyStart,
+                                onValueChange = { policyStart = it.filter(Char::isDigit) },
+                                label = "Start hour",
+                                modifier = Modifier.weight(1f),
+                                keyboardType = KeyboardType.Number
+                            )
+                            ExpressiveTextField(
+                                value = policyEnd,
+                                onValueChange = { policyEnd = it.filter(Char::isDigit) },
+                                label = "End hour",
+                                modifier = Modifier.weight(1f),
+                                keyboardType = KeyboardType.Number
+                            )
+                        }
+                        PolicyToggle("Weekdays only", policyWeekdays) { policyWeekdays = it }
+                    }
+                    PolicyToggle("Require biometric confirmation", policyBiometric) { policyBiometric = it }
+                    PolicyToggle("Only while charging", policyCharging) { policyCharging = it }
+                    PolicyToggle("Refuse on rooted devices", policyRooted) { policyRooted = it }
+                    PolicyToggle("Refuse while screenshots are allowed", policyScreenshot) { policyScreenshot = it }
+                    Text(
+                        "Policies are enforced when revealing or copying. Time windows use the device clock.",
+                        color = colors.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPolicy = false }) { Text("Done") }
+            },
+            containerColor = colors.rowStrong
+        )
+    }
+}
+
+@Composable
+private fun PolicyToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = OmniDexTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape(OmniDexTheme.settings.cornerScale))
+            .clickable { onChange(!checked) }
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = colors.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

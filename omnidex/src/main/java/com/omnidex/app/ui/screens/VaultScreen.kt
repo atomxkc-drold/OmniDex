@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -363,8 +364,11 @@ private fun EntryRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (entry.lintFlags.isNotEmpty()) {
-                        val maxSeverity = entry.lintFlags.maxByOrNull { 
+                    val visibleLintFlags = entry.lintFlags.filter {
+                        "${entry.id}:${it.ruleId}" !in OmniDexTheme.settings.dismissedLintFlags
+                    }
+                    if (visibleLintFlags.isNotEmpty()) {
+                        val maxSeverity = visibleLintFlags.maxByOrNull { 
                             when (it.severity) { 
                                 Severity.CRITICAL -> 2 
                                 Severity.WARNING -> 1 
@@ -383,6 +387,15 @@ private fun EntryRow(
                             contentDescription = "Issues",
                             tint = lintColor,
                             modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    if (entry.isCanary) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Rounded.BugReport,
+                            contentDescription = "Canary tripwire",
+                            tint = colors.error,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                     if (entry.favorite) {

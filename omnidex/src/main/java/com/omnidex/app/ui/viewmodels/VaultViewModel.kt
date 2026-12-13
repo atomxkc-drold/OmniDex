@@ -5,21 +5,27 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.omnidex.app.Session
 import com.omnidex.app.crypto.CryptoManager
+import com.omnidex.app.crypto.DeriveParams
 import com.omnidex.app.crypto.KeyStoreManager
 import com.omnidex.app.crypto.PasswordVerifier
+import com.omnidex.app.crypto.TokenDeriver
 import com.omnidex.app.data.AppSettings
 import com.omnidex.app.data.SecurePrefs
 import com.omnidex.app.data.SettingsRepository
 import com.omnidex.app.data.VaultRepository
 import com.omnidex.app.domain.CanaryAccessVector
+import com.omnidex.app.domain.EntryType
 import com.omnidex.app.domain.HistoryAction
 import com.omnidex.app.domain.HistoryPoint
+import com.omnidex.app.domain.LintFlag
 import com.omnidex.app.domain.SessionToken
 import com.omnidex.app.domain.VaultEntry
 import com.omnidex.app.security.AccessPolicyEngine
 import com.omnidex.app.security.AuditLogger
 import com.omnidex.app.security.CanaryLogger
+import com.omnidex.app.security.ComposerEngine
 import com.omnidex.app.security.ContextProjectionEngine
+import com.omnidex.app.security.CredentialLinter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,7 +79,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateSettings(transform: (AppSettings) -> AppSettings) = settingsRepo.update(transform)
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        settingsRepo.update(transform)
+        AccessPolicyEngine.clearCache()
+    }
 
     // ---------------------------------------------------------------- unlock
 
@@ -159,6 +168,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         Session.set(key, repo)
         repository.value = repo
         _lockState.value = LockState.UNLOCKED
+        refreshLint()
     }
 
     fun lock() {
@@ -252,6 +262,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
         
         val saved = r.upsert(entryToSave)
+        AccessPolicyEngine.clearCache()
         AuditLogger.log(appContext, if (entry.id == 0L) "entry_created" else "entry_updated", saved.title)
         // Remember tag vocabulary so future entries can reuse it in one tap.
         if (saved.tags.isNotEmpty()) {
@@ -259,7 +270,35 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 current.copy(knownTags = (saved.tags + current.knownTags).distinct().take(48))
             }
         }
+        if (settingsRepo.current.credentialLintEnabled) {
+            val plain = plaintextSecret ?: r.decryptValue(saved.secret)
+            val flags = lintEntry(saved, plain, settingsRepo.current)
+            val withFlags = r.setLintFlags(saved.id, flags) ?: saved
+            settingsRepo.update { it.copy(lastLintRunAt = System.currentTimeMillis()) }
+            return withFlags
+        }
         return saved
+    }
+
+    private fun lintEntry(entry: VaultEntry, plaintext: String, settings: AppSettings): List<LintFlag> {
+        val deep = entry.brandId.isNotBlank() && entry.brandId in settings.credentialLintDeepScanProviders
+        return CredentialLinter.lint(entry, plaintext, deepScan = deep)
+    }
+
+    /** Re-checks every stored credential. Returns the number of entries scanned. */
+    fun refreshLint(): Int {
+        val r = repo() ?: return 0
+        val settings = settingsRepo.current
+        if (!settings.credentialLintEnabled) return 0
+        val results = mutableMapOf<Long, List<LintFlag>>()
+        r.all.forEach { entry ->
+            val plain = if (EntryType.from(entry.type).isSecret) r.decryptValue(entry.secret) else ""
+            results[entry.id] = lintEntry(entry, plain, settings)
+        }
+        r.applyLintResults(results)
+        settingsRepo.update { it.copy(lastLintRunAt = System.currentTimeMillis()) }
+        AuditLogger.log(appContext, "lint_run", "${results.size} entries")
+        return results.size
     }
 
     fun deleteEntry(id: Long) {
@@ -268,6 +307,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             com.omnidex.app.domain.CustomLogos.delete(appContext, entry.brandId)
         }
         repo()?.delete(id)
+        AccessPolicyEngine.clearCache()
         AuditLogger.log(appContext, "entry_deleted", entry?.title ?: id.toString())
     }
 
@@ -281,19 +321,21 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         repo()?.recordCopy(id)
     }
 
-    fun copyText(id: Long, plaintext: String, label: String) {
+    fun copyText(id: Long, plaintext: String, label: String): String? {
         val entry = entryById(id)
         if (entry != null) {
             val policyDecision = AccessPolicyEngine.evaluate(entry, appContext, settingsRepo.current)
             if (!policyDecision.allow) {
                 AuditLogger.log(appContext, "policy_denied", "${entry.title}: ${policyDecision.reason}")
-                return
+                return policyDecision.reason.ifBlank { "Access denied by policy" }
             }
             if (entry.isCanary && settingsRepo.current.canaryEnabled) {
                 CanaryLogger.log(CanaryAccessVector.UI_COPY, entry.id, mapOf("title" to entry.title), appContext)
             }
+            registerDerivedUse(entry)?.let { return it }
         }
         val resolved = if (plaintext.isBlank()) decrypt(entry?.secret.orEmpty(), id) else plaintext
+        if (resolved.isBlank()) return "Could not read this credential"
         com.omnidex.app.security.ClipboardGuard.copy(
             context = appContext,
             label = label,
@@ -301,6 +343,93 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             clearAfterMs = if (settingsRepo.current.clipboardClear) 45_000L else Long.MAX_VALUE
         )
         recordCopy(id)
+        return null
+    }
+
+    private fun registerDerivedUse(entry: VaultEntry): String? {
+        if (!entry.isDerived) return null
+        val params = runCatching {
+            json.decodeFromString<DeriveParams>(entry.derivationMeta.orEmpty())
+        }.getOrNull() ?: return null
+        val now = System.currentTimeMillis()
+        if (params.expiryAt != null && params.expiryAt < now) {
+            return "This derived token has expired"
+        }
+        if (params.maxUses > 0 && params.usedCount >= params.maxUses) {
+            return "This derived token has reached its use limit"
+        }
+        val next = params.copy(usedCount = params.usedCount + 1)
+        repo()?.mutateQuiet(entry.id) { it.copy(derivationMeta = json.encodeToString(next)) }
+        return null
+    }
+
+    /**
+     * Creates a scoped child token from [parentId]. The HMAC value is stored
+     * encrypted like any other entry; only the parameters are readable metadata.
+     */
+    fun deriveToken(
+        parentId: Long,
+        label: String,
+        scope: String,
+        expiryDays: Int,
+        maxUses: Int
+    ): String? {
+        val r = repo() ?: return "Vault is locked"
+        val parent = r.getById(parentId) ?: return "Entry not found"
+        if (!EntryType.from(parent.type).isSecret) return "Only secret entries can be used as a root"
+        val root = r.decryptValue(parent.secret)
+        if (root.isBlank()) return "Could not decrypt the root entry"
+        val expiryAt = if (expiryDays > 0) {
+            System.currentTimeMillis() + TimeUnit.DAYS.toMillis(expiryDays.toLong())
+        } else null
+        val (token, meta) = TokenDeriver.derive(
+            root,
+            DeriveParams(
+                label = label.ifBlank { "scoped" },
+                expiryAt = expiryAt,
+                maxUses = maxUses.coerceAtLeast(0),
+                scope = scope.ifBlank { "read-only" }
+            )
+        )
+        val child = VaultEntry(
+            title = "${parent.title} · ${meta.label}",
+            type = EntryType.SECRET.key,
+            category = parent.category,
+            environment = parent.environment,
+            tags = parent.tags,
+            derivedFromId = parent.id,
+            derivationKind = "hmac-sha256",
+            derivationMeta = json.encodeToString(meta),
+            expiresAt = expiryAt,
+            usage = "Scoped token derived from ${parent.title} (${meta.scope})"
+        )
+        saveEntry(child, token, null) ?: return "Could not store the derived token"
+        AuditLogger.log(appContext, "token_derived", "${parent.title} → ${meta.label}")
+        return null
+    }
+
+    /** Renders a composite with real decrypted values; never persists the output. */
+    fun generateComposite(entry: VaultEntry): ComposerEngine.Result? {
+        if (!settingsRepo.current.composerEnabled) return null
+        val r = repo() ?: return null
+        val resolver: (Long, String) -> String? = { id, field ->
+            val source = r.getById(id)
+            when {
+                source == null -> null
+                else -> when (field) {
+                    "secret" -> r.decryptValue(source.secret).ifBlank { null }
+                    "title" -> source.title
+                    "account" -> source.account
+                    "usage" -> source.usage
+                    "url" -> source.generateUrl
+                    "type" -> source.type
+                    "category" -> source.category
+                    "environment" -> source.environment
+                    else -> null
+                }
+            }
+        }
+        return ComposerEngine.render(entry.compositeTemplate, entry.compositeBindings, resolver)
     }
 
     fun exportAll(): String {
@@ -317,6 +446,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importJson(entries: List<VaultEntry>) {
         repo()?.replaceAll(entries)
+        refreshLint()
     }
 
     /** Decodes a decrypted export payload and replaces the vault. */
@@ -334,6 +464,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
         r.replaceAll(decoded)
         AuditLogger.log(appContext, "import", "${decoded.size} entries")
+        refreshLint()
         return null
     }
 
@@ -455,6 +586,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             )) + entry.history).take(settingsRepo.current.timeMachineMaxHistory)
         )
         r.upsert(rolledBack)
+        AccessPolicyEngine.clearCache()
+        if (settingsRepo.current.credentialLintEnabled) refreshLint()
         AuditLogger.log(appContext, "history_rollback", entry.title)
         return true
     }

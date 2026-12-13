@@ -49,13 +49,10 @@ data class AppSettings(
     val credentialLintDeepScanProviders: Set<String> = emptySet(),
     val dismissedLintFlags: Set<String> = emptySet(),
     val lastLintRunAt: Long = 0L,
-    // Credential Mesh
-    val credentialMeshEnabled: Boolean = false,
+    // Credential Mesh is always available; no global gate is needed.
     // Policy-Gated Access
     val policyEngineEnabled: Boolean = true,
     val policyDefaultDenyForProduction: Boolean = false,
-    // Air-Gapped Sync
-    val airGapSyncEnabled: Boolean = true,
     // Credential Time-Machine
     val timeMachineEnabled: Boolean = true,
     val timeMachineMaxHistory: Int = 50,

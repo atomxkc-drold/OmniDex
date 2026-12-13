@@ -10,7 +10,7 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.random.Random
 
 /**
- * Privacy core of ApiVault.
+ * Privacy core of OmniDex.
  *
  * Master password -> PBKDF2-HMAC-SHA256 (100k iterations) -> master key ->
  * per-entry AES-256-GCM blobs. Master key never touches disk in plaintext; it
@@ -86,7 +86,7 @@ object CryptoManager {
      * Uses minute bucket for forward secrecy.
      */
     fun deriveSessionKey(masterKey: ByteArray, scopeLabel: String, minuteBucket: Long): ByteArray {
-        val salt = ("devstash-session:$scopeLabel").toByteArray()
+        val salt = ("omnidex-session:$scopeLabel").toByteArray()
         val info = "hkdf-session-v1:$scopeLabel:$minuteBucket".toByteArray()
         // HKDF extract
         val macExtract = Mac.getInstance("HmacSHA256")

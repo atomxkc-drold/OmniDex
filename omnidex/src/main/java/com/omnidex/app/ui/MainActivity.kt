@@ -12,6 +12,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +67,7 @@ import com.omnidex.app.crypto.ExportManager
 import com.omnidex.app.data.AppSettings
 import com.omnidex.app.data.SecurePrefs
 import com.omnidex.app.domain.VaultEntry
+import com.omnidex.app.security.AccessPolicyEngine
 import com.omnidex.app.ui.SetupScreen
 import com.omnidex.app.ui.UnlockScreen
 import com.omnidex.app.ui.biometric.BiometricGate
@@ -80,7 +84,6 @@ import com.omnidex.app.ui.screens.HistoryScreen
 import com.omnidex.app.ui.screens.ImportScreen
 import com.omnidex.app.ui.screens.MeshScreen
 import com.omnidex.app.ui.screens.SettingsScreen
-import com.omnidex.app.ui.screens.TransferScreen
 import com.omnidex.app.ui.screens.VaultScreen
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.viewmodels.VaultViewModel
@@ -137,6 +140,40 @@ class MainActivity : FragmentActivity() {
         gate?.shutdown()
         gate = next
         next.authenticate()
+    }
+
+    private fun promptPolicyBiometric(onSuccess: () -> Unit) {
+        val manager = BiometricManager.from(this)
+        val bio = BiometricManager.Authenticators.BIOMETRIC_WEAK
+        val credential = BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val strong = manager.canAuthenticate(bio or credential) == BiometricManager.BIOMETRIC_SUCCESS
+        val weak = manager.canAuthenticate(bio) == BiometricManager.BIOMETRIC_SUCCESS
+        if (!strong && !weak) {
+            toast("Set up a screen lock or biometrics for this entry")
+            return
+        }
+        val allowed = if (strong) bio or credential else bio
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Confirm access")
+            .setSubtitle("This credential is protected by an access policy")
+            .setAllowedAuthenticators(allowed)
+            .setConfirmationRequired(false)
+            .apply { if (!strong) setNegativeButtonText("Cancel") }
+            .build()
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    toast(errString.toString())
+                }
+            }
+        )
+        prompt.authenticate(info)
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
@@ -236,19 +273,31 @@ class MainActivity : FragmentActivity() {
 
         val entries by viewModel.entries.collectAsStateWithLifecycle()
 
+        fun performCopy(entry: VaultEntry) {
+            val error = viewModel.copyText(entry.id, "", entry.title)
+            if (error != null) {
+                toast(error)
+                return
+            }
+            if (entry.burnAfterRead && !entry.isConsumed) viewModel.consumeOnce(entry.id)
+            toast(if (settings.clipboardClear) "Copied · clears in 45s" else "Copied")
+        }
+
         fun copyEntry(entry: VaultEntry) {
             if (entry.burnAfterRead && entry.isConsumed) {
                 toast("This secret was consumed")
                 return
             }
-            val toCopy = if (entry.burnAfterRead && !entry.isConsumed) {
-                val consumed = viewModel.consumeOnce(entry.id)
-                viewModel.decrypt(consumed?.secret ?: entry.secret)
-            } else {
-                viewModel.decrypt(entry.secret)
+            val decision = viewModel.evaluatePolicy(entry)
+            if (!decision.allow) {
+                toast(decision.reason.ifBlank { "Access denied by policy" })
+                return
             }
-            viewModel.copyText(entry.id, toCopy, entry.title)
-            toast(if (settings.clipboardClear) "Copied · clears in 45s" else "Copied")
+            if (AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in decision.requiredActions) {
+                promptPolicyBiometric { performCopy(entry) }
+            } else {
+                performCopy(entry)
+            }
         }
 
         fun handleOpen(url: String) {
@@ -427,8 +476,12 @@ class MainActivity : FragmentActivity() {
                         onRepairBiometrics = { toast(viewModel.repairBiometric()) },
                         onOpenHealth = { navigate(Screen.Health) },
                         onOpenMesh = { navigate(Screen.Mesh) },
-                        onOpenTransfer = { navigate(Screen.Transfer) },
                         onOpenCanary = { navigate(Screen.CanaryEvents) },
+                        canaryCount = entries.count { it.isCanary },
+                        onCreateCanary = { type, label ->
+                            val created = viewModel.createCanary(type, label)
+                            if (created == null) toast("Canary tripwires are disabled") else toast("Canary created")
+                        },
                         bottomBar = bottomBar
                     )
 
@@ -436,6 +489,7 @@ class MainActivity : FragmentActivity() {
                         existing = null,
                         initialBrandId = current.brandId,
                         knownTags = settings.knownTags,
+                        allEntries = entries,
                         onSave = { entry, secret, extras ->
                             viewModel.saveEntry(entry, secret, extras)
                             resetTo(Screen.Vault, animateBack = true)
@@ -452,6 +506,7 @@ class MainActivity : FragmentActivity() {
                             AddEditScreen(
                                 existing = entry,
                                 knownTags = settings.knownTags,
+                                allEntries = entries,
                                 existingExtras = remember(entry.id) { viewModel.extrasOf(entry) },
                                 onSave = { updated, secret, extras ->
                                     viewModel.saveEntry(updated, secret, extras)
@@ -473,9 +528,14 @@ class MainActivity : FragmentActivity() {
                         if (entry == null) {
                             LaunchedEffect(current.id) { resetTo(Screen.Vault, animateBack = true) }
                         } else {
+                            val decision = remember(entry.id, entry.policy, settings.policyEngineEnabled, settings.allowScreenshots) {
+                                viewModel.evaluatePolicy(entry)
+                            }
+                            val requiresBiometric =
+                                AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in decision.requiredActions
                             EntryDetailScreen(
                                 entry = entry,
-                                secretPlain = { viewModel.decrypt(entry.secret) },
+                                secretPlain = { viewModel.decrypt(entry.secret, entry.id) },
                                 onBack = { backTo(Screen.Vault) },
                                 onEdit = { navigate(Screen.Edit(entry.id)) },
                                 onCopy = { copyEntry(entry) },
@@ -495,7 +555,22 @@ class MainActivity : FragmentActivity() {
                                     toast("New value generated · update it at the provider")
                                 },
                                 extras = remember(entry.id) { viewModel.extrasOf(entry) },
-                                onOpenUrl = { handleOpen(it) }
+                                onOpenUrl = { handleOpen(it) },
+                                derivedEntries = entries.filter { it.derivedFromId == entry.id },
+                                isComposerEnabled = settings.composerEnabled,
+                                requiresBiometric = requiresBiometric,
+                                policyDeniedReason = decision.reason.takeIf { !decision.allow },
+                                onAuthenticate = { action -> promptPolicyBiometric(action) },
+                                onOpenHistory = { navigate(Screen.History(entry.id)) },
+                                onOpenComposite = { navigate(Screen.Composite(entry.id)) },
+                                onDeriveToken = { label, scope, days, uses ->
+                                    viewModel.deriveToken(entry.id, label, scope, days, uses)
+                                },
+                                onCopyDerived = { child -> copyEntry(child) },
+                                onRevokeDerived = { child ->
+                                    viewModel.deleteEntry(child.id)
+                                    toast("Derived token revoked")
+                                }
                             )
                         }
                     }
@@ -517,7 +592,17 @@ class MainActivity : FragmentActivity() {
                     Screen.Health -> HealthReportScreen(
                         entries = entries,
                         onBack = { backTo(Screen.Settings) },
-                        onEntryClick = { entry -> navigate(Screen.Detail(entry.id)) }
+                        onEntryClick = { entry -> navigate(Screen.Detail(entry.id)) },
+                        settings = settings,
+                        onScanNow = {
+                            val count = viewModel.refreshLint()
+                            toast("$count credentials scanned")
+                        },
+                        onDismiss = { entryId, ruleId ->
+                            viewModel.updateSettings {
+                                it.copy(dismissedLintFlags = it.dismissedLintFlags + "$entryId:$ruleId")
+                            }
+                        }
                     )
 
                     Screen.Mesh -> MeshScreen(
@@ -526,31 +611,74 @@ class MainActivity : FragmentActivity() {
                         onEntryClick = { id -> navigate(Screen.Detail(id)) }
                     )
 
-                    Screen.Transfer -> TransferScreen(
-                        onBack = { backTo(Screen.Settings) }
-                    )
-
                     Screen.CanaryEvents -> CanaryEventScreen(
                         onBack = { backTo(Screen.Settings) }
                     )
 
                     is Screen.History -> HistoryScreen(
                         entry = entries.firstOrNull { it.id == current.entryId },
-                        onBack = { backTo(Screen.Vault) },
-                        onRollback = { _ -> }
+                        onBack = { backTo(Screen.Detail(current.entryId)) },
+                        onRollback = { point ->
+                            val target = entries.firstOrNull { it.id == current.entryId }
+                            val restore = {
+                                if (viewModel.rollbackToHistory(current.entryId, point)) {
+                                    toast("Version restored")
+                                } else {
+                                    toast("Could not restore that version")
+                                }
+                            }
+                            if (target == null) {
+                                toast("Entry not found")
+                            } else {
+                                val decision = viewModel.evaluatePolicy(target)
+                                when {
+                                    !decision.allow ->
+                                        toast(decision.reason.ifBlank { "Access denied by policy" })
+                                    AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in
+                                        decision.requiredActions -> promptPolicyBiometric(restore)
+                                    else -> restore()
+                                }
+                            }
+                        }
                     )
 
-                    is Screen.Composite -> CompositeDetailScreen(
-                        entry = entries.firstOrNull { it.id == current.entryId },
-                        onBack = { backTo(Screen.Vault) },
-                        onGenerate = { }
-                    )
-
-                    Screen.Policy -> HealthReportScreen(
-                        entries = entries,
-                        onBack = { backTo(Screen.Settings) },
-                        onEntryClick = { entry -> navigate(Screen.Detail(entry.id)) }
-                    )
+                    is Screen.Composite -> {
+                        val composite = entries.firstOrNull { it.id == current.entryId }
+                        CompositeDetailScreen(
+                            entry = composite,
+                            onBack = { composite?.let { backTo(Screen.Detail(it.id)) } ?: backTo(Screen.Vault) },
+                            allEntries = entries,
+                            onGenerate = {
+                                if (composite == null) {
+                                    toast("Composite not found")
+                                } else {
+                                    val compositeEntry = composite
+                                    val result = viewModel.generateComposite(compositeEntry)
+                                    when {
+                                        result == null -> toast("Synthetic Composer is disabled")
+                                        result.output.isBlank() -> toast("Add a template first")
+                                        result.missing.isNotEmpty() ->
+                                            toast("Missing ${result.missing.size} binding(s): ${result.missing.first()}")
+                                        else -> {
+                                            val generated = result.output
+                                            val decision = viewModel.evaluatePolicy(compositeEntry)
+                                            val copy = {
+                                                val error = viewModel.copyText(compositeEntry.id, generated, compositeEntry.title)
+                                                toast(error ?: "Generated artifact copied")
+                                            }
+                                            when {
+                                                !decision.allow ->
+                                                    toast(decision.reason.ifBlank { "Access denied by policy" })
+                                                AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in
+                                                    decision.requiredActions -> promptPolicyBiometric(copy)
+                                                else -> copy()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
                 }
 
@@ -627,8 +755,6 @@ sealed interface Screen {
     data object Import : Screen
     data object Health : Screen
     data object Mesh : Screen
-    data object Policy : Screen
-    data object Transfer : Screen
     data class History(val entryId: Long) : Screen
     data class Composite(val entryId: Long) : Screen
     data object CanaryEvents : Screen

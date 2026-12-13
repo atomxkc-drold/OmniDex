@@ -297,7 +297,7 @@ fun PermissionPill(
     name: String,
     access: String,
     readOnly: Boolean,
-    onClick: () -> Unit
+    onClick: (() -> Unit)? = null
 ) {
     val colors = OmniDexTheme.colors
     val tint = pillColor(name)
@@ -313,12 +313,13 @@ fun PermissionPill(
         selected -> tint
         else -> colors.textSecondary
     }
+    val clickModifier = onClick?.let { Modifier.clickable(onClick = it) } ?: Modifier
     Row(
         modifier = Modifier
             .clip(CircleShape)
             .background(background)
             .then(if (selected) Modifier.border(1.dp, tint, CircleShape) else Modifier)
-            .clickable(onClick = onClick)
+            .then(clickModifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -354,8 +355,7 @@ fun PermissionSummary(brandId: String, grants: List<PermissionGrant>) {
             PermissionPill(
                 name = grant.name,
                 access = grant.access,
-                readOnly = def?.readOnly == true,
-                onClick = {}
+                readOnly = def?.readOnly == true
             )
         }
     }

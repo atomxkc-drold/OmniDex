@@ -64,8 +64,10 @@ object AccessPolicyEngine {
                     }
                 }
                 AccessPolicyType.REQUIRE_BIOMETRIC -> {
-                    // Assume biometric available if enabled
+                    // The UI prompts before revealing or copying; the engine
+                    // reports the requirement instead of pretending it passed.
                     decisions.add(true)
+                    actions.add(RequiredAction.AUTHENTICATE_BIOMETRIC)
                 }
                 AccessPolicyType.REQUIRE_CHARGING -> {
                     val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -91,8 +93,13 @@ object AccessPolicyEngine {
                     }
                 }
                 AccessPolicyType.DENY_IF_SCREEN_CAPTURE -> {
-                    // Cannot directly detect, but we can warn
-                    decisions.add(true)
+                    if (settings.allowScreenshots) {
+                        decisions.add(false)
+                        reasons.add("Screenshots are enabled for the app")
+                        actions.add(RequiredAction.DISABLE_SCREEN_CAPTURE)
+                    } else {
+                        decisions.add(true)
+                    }
                 }
             }
         }

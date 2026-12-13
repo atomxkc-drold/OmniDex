@@ -148,7 +148,10 @@ data class VaultEntry(
     // Canary Credential Network
     val isCanary: Boolean = false,
     // Policy-Gated Access
-    val policy: List<AccessPolicy> = emptyList()
+    val policy: List<AccessPolicy> = emptyList(),
+    // Synthetic Composer: template plus name -> entry id bindings.
+    val compositeTemplate: String = "",
+    val compositeBindings: Map<String, String> = emptyMap()
 ) {
     @kotlinx.serialization.Transient
     val typeValue: EntryType = EntryType.from(type)

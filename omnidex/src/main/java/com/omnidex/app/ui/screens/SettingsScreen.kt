@@ -46,12 +46,13 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Policy
-import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -71,12 +72,14 @@ import androidx.compose.ui.unit.sp
 import com.omnidex.app.data.AppSettings
 import com.omnidex.app.data.SwipeAction
 import com.omnidex.app.data.autoLockOptions
+import com.omnidex.app.domain.EntryType
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.ChipRow
 import com.omnidex.app.ui.components.DotSlider
 import com.omnidex.app.ui.components.DropdownRow
 import com.omnidex.app.ui.components.ExpressiveSegmented
 import com.omnidex.app.ui.components.ExpressiveSwitch
+import com.omnidex.app.ui.components.ExpressiveTextField
 import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.ScreenHeader
 import com.omnidex.app.ui.components.SectionHeader
@@ -111,8 +114,9 @@ fun SettingsScreen(
     onRepairBiometrics: () -> Unit,
     onOpenHealth: () -> Unit = {},
     onOpenMesh: () -> Unit = {},
-    onOpenTransfer: () -> Unit = {},
     onOpenCanary: () -> Unit = {},
+    canaryCount: Int = 0,
+    onCreateCanary: (EntryType, String) -> Unit = { _, _ -> },
     bottomBar: @Composable () -> Unit
 ) {
     val colors = OmniDexTheme.colors
@@ -128,6 +132,9 @@ fun SettingsScreen(
         )
     }
     val allOpen = listOf(THEMES, APPEARANCE, INTERACTION, SECURITY, INTELLIGENCE, DATA).all { expanded[it] == true }
+    var showCanary by remember { mutableStateOf(false) }
+    var canaryLabel by remember { mutableStateOf("") }
+    var canaryType by remember { mutableStateOf(EntryType.API) }
 
     AppBackground(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -281,11 +288,8 @@ fun SettingsScreen(
                     SettingsGroup(expanded[APPEARANCE] == true) {
                         SettingsRow(
                             leading = { Icon(Icons.Rounded.TextFields, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
-                            title = "Language",
+                            title = "Language & locale",
                             supporting = "Opens Android's per-app language settings",
-                            trailing = {
-                                Text(settings.language, color = colors.textSecondary, fontSize = 12.sp)
-                            },
                             onClick = {
                                 val packageUri = Uri.fromParts("package", context.packageName, null)
                                 val opened = runCatching {
@@ -533,24 +537,6 @@ fun SettingsScreen(
                             }
                         )
                         SettingsRow(
-                            title = "Air-Gapped Transfer",
-                            help = "Moves entries between devices over QR codes, with no network involved.",
-                            supporting = "QR/NFC credential transfer",
-                            leading = { Icon(Icons.Rounded.SyncAlt, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.airGapSyncEnabled,
-                                    onCheckedChange = { value -> onUpdate { it.copy(airGapSyncEnabled = value) } }
-                                )
-                            }
-                        )
-                        SettingsRow(
-                            title = "Open Transfer",
-                            supporting = "Send/receive credentials",
-                            leading = { Icon(Icons.Rounded.SyncAlt, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
-                            onClick = onOpenTransfer
-                        )
-                        SettingsRow(
                             title = "Canary Tripwires",
                             supporting = "Synthetic honeypot credentials",
                             help = "Creates fake keys. If one is ever copied, exported or used, OmniDex records an alert, which means something leaked.",
@@ -563,8 +549,19 @@ fun SettingsScreen(
                             }
                         )
                         SettingsRow(
+                            title = "Create canary",
+                            supporting = if (settings.canaryShowCount) "$canaryCount planted" else "Plant a fake credential",
+                            leading = { Icon(Icons.Rounded.BugReport, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
+                            onClick = {
+                                if (!settings.canaryEnabled) {
+                                    onUpdate { it.copy(canaryEnabled = true) }
+                                }
+                                showCanary = true
+                            }
+                        )
+                        SettingsRow(
                             title = "Canary Events",
-                            supporting = "View tripwire alerts",
+                            supporting = if (canaryCount > 0) "$canaryCount planted · view tripwire alerts" else "View tripwire alerts",
                             leading = { Icon(Icons.Rounded.Warning, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
                             onClick = onOpenCanary
                         )
@@ -626,17 +623,6 @@ fun SettingsScreen(
                             title = "Credential Mesh",
                             supporting = "Visual dependency graph of credentials",
                             help = "Draws which keys are used by the same app or service, so you can see what breaks if you rotate one.",
-                            leading = { Icon(Icons.Rounded.AccountTree, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.credentialMeshEnabled,
-                                    onCheckedChange = { value -> onUpdate { it.copy(credentialMeshEnabled = value) } }
-                                )
-                            }
-                        )
-                        SettingsRow(
-                            title = "Open Credential Mesh",
-                            supporting = "View dependency graph",
                             leading = { Icon(Icons.Rounded.AccountTree, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
                             onClick = onOpenMesh
                         )
@@ -718,6 +704,47 @@ fun SettingsScreen(
                     .padding(bottom = 18.dp)
             ) { bottomBar() }
         }
+    }
+
+    if (showCanary) {
+        AlertDialog(
+            onDismissRequest = { showCanary = false },
+            title = { Text("Plant a canary") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "The fake credential looks real but is never used. Copying, exporting or injecting it records an alert.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    ExpressiveTextField(
+                        value = canaryLabel,
+                        onValueChange = { canaryLabel = it },
+                        label = "Label",
+                        placeholder = "prod-deploy"
+                    )
+                    Text("Credential shape", color = colors.textSecondary, fontSize = 12.sp)
+                    ChipRow(
+                        options = listOf(EntryType.API, EntryType.TOKEN, EntryType.SECRET, EntryType.JSON),
+                        selected = canaryType,
+                        label = { it.label },
+                        onSelect = { canaryType = it }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onCreateCanary(canaryType, canaryLabel.ifBlank { "tripwire" })
+                    showCanary = false
+                    canaryLabel = ""
+                    canaryType = EntryType.API
+                }) { Text("Create") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCanary = false }) { Text("Cancel") }
+            },
+            containerColor = colors.rowStrong
+        )
     }
 }
 

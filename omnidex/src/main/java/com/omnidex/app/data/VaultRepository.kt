@@ -106,7 +106,7 @@ class VaultRepository(
     fun consumeOnce(id: Long): VaultEntry? {
         val entry = getById(id) ?: return null
         if (!entry.burnAfterRead || entry.isConsumed) return entry
-        val tombstone = encryptValue("__DEVSTASH_BURNED__")
+        val tombstone = encryptValue("__OMNIDEX_BURNED__")
         val consumed = entry.copy(
             secret = tombstone,
             consumedAt = System.currentTimeMillis(),
@@ -119,6 +119,28 @@ class VaultRepository(
 
     fun getDerivedFor(parentId: Long): List<VaultEntry> =
         _entries.value.filter { it.derivedFromId == parentId }
+
+    /** Persists a derived usage counter without bumping the entry's updatedAt. */
+    fun mutateQuiet(id: Long, transform: (VaultEntry) -> VaultEntry): VaultEntry? {
+        val current = getById(id) ?: return null
+        val next = transform(current)
+        if (next == current) return current
+        persist(_entries.value.map { if (it.id == id) next else it })
+        return next
+    }
+
+    /** Stores lint results for several entries in a single write. */
+    fun applyLintResults(results: Map<Long, List<com.omnidex.app.domain.LintFlag>>) {
+        if (results.isEmpty()) return
+        val updated = _entries.value.map { entry ->
+            val flags = results[entry.id] ?: return@map entry
+            if (flags == entry.lintFlags) entry else entry.copy(lintFlags = flags)
+        }
+        if (updated != _entries.value) persist(updated)
+    }
+
+    fun setLintFlags(id: Long, flags: List<com.omnidex.app.domain.LintFlag>): VaultEntry? =
+        mutateQuiet(id) { it.copy(lintFlags = flags) }
 
     fun replaceAll(entries: List<VaultEntry>) {
         persist(entries)
