@@ -41,7 +41,15 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.systemProperty("robolectric.graphicsMode", "NATIVE") }
+            all { test ->
+                test.systemProperty("robolectric.graphicsMode", "NATIVE")
+                // Robolectric's Android runtime depends on Conscrypt native
+                // libraries that are not published for ARM hosts. GitHub
+                // Actions is x86_64, so the launch test still runs in CI.
+                if (System.getProperty("os.arch") !in setOf("x86_64", "amd64")) {
+                    test.exclude("**/MainActivityLaunchTest*")
+                }
+            }
         }
     }
     composeOptions {

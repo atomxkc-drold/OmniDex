@@ -1,5 +1,6 @@
 package com.omnidex.app.ui
 
+import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -20,6 +21,13 @@ class MainActivityLaunchTest {
 
     @Test
     fun firstLaunchComposesTheSetupScreen() {
+        // Robolectric's native graphics runtime ships for x86_64 CI hosts, not
+        // for ARM phones. The APK build still runs there; the launch test is
+        // covered by GitHub Actions.
+        Assume.assumeTrue(
+            "Native Robolectric graphics require an x86_64 host",
+            System.getProperty("os.arch") in setOf("x86_64", "amd64")
+        )
         // Guards the manifest <-> source package wiring: if the declared launcher
         // activity does not exist, this test fails before the APK ships.
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
