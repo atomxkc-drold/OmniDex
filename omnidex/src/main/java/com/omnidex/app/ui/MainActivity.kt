@@ -146,8 +146,12 @@ class MainActivity : FragmentActivity() {
         val manager = BiometricManager.from(this)
         val bio = BiometricManager.Authenticators.BIOMETRIC_WEAK
         val credential = BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        val strong = manager.canAuthenticate(bio or credential) == BiometricManager.BIOMETRIC_SUCCESS
-        val weak = manager.canAuthenticate(bio) == BiometricManager.BIOMETRIC_SUCCESS
+        val strong = runCatching {
+            manager.canAuthenticate(bio or credential) == BiometricManager.BIOMETRIC_SUCCESS
+        }.getOrDefault(false)
+        val weak = runCatching {
+            manager.canAuthenticate(bio) == BiometricManager.BIOMETRIC_SUCCESS
+        }.getOrDefault(false)
         if (!strong && !weak) {
             toast("Set up a screen lock or biometrics for this entry")
             return

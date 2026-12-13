@@ -39,6 +39,11 @@ object AuditLogger {
     private const val GCM_IV_LENGTH = 12
 
     private val buffer = ConcurrentLinkedQueue<String>()
+    private val legacyKey: ByteArray? by lazy {
+        runCatching {
+            CryptoManager.deriveMasterKey("audit".toCharArray(), byteArrayOf(0x01, 0x02, 0x03, 0x04))
+        }.getOrNull()
+    }
 
     fun log(context: Context, event: String, detail: String = "") {
         val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
@@ -89,8 +94,7 @@ object AuditLogger {
 
     /** Reads logs written before the v2 Keystore format. */
     private fun legacyDecrypt(line: String): String? = runCatching {
-        val salt = byteArrayOf(0x01, 0x02, 0x03, 0x04)
-        val key = CryptoManager.deriveMasterKey("audit".toCharArray(), salt)
+        val key = legacyKey ?: return null
         CryptoManager.decrypt(line, key)
     }.getOrNull()
 }
