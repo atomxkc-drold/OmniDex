@@ -181,6 +181,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             Session.clear()
             repository.value = null
             _lockState.value = LockState.LOCKED
+            _projectionEntries.value = emptyList()
+            _activeSessions.value.forEach { it.wipe() }
+            _activeSessions.value = emptyList()
+            _deleted.value = null
         }
     }
 
@@ -189,6 +193,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         Session.clear()
         repository.value = null
         _lockState.value = LockState.SETUP
+        _projectionEntries.value = emptyList()
+        _activeSessions.value.forEach { it.wipe() }
+        _activeSessions.value = emptyList()
+        _deleted.value = null
         AuditLogger.log(appContext, "reset")
     }
 

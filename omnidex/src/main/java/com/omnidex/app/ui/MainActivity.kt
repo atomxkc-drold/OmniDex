@@ -727,7 +727,7 @@ class MainActivity : FragmentActivity() {
                 }
 
                 UndoBanner(
-                    title = deletedEntry?.entry?.title,
+                    title = deletedEntry?.let { it.entry.title.ifBlank { "Untitled" } },
                     onUndo = {
                         if (viewModel.undoDelete()) toast("Restored")
                     },
