@@ -35,8 +35,11 @@ observe the UI.
 ### Vault
 - 17 entry types, 50+ provider profiles, custom brand icons.
 - Encryption at rest, burn-after-read entries, expiry dates, favourites,
-  tags, categories, search, swipe actions.
-- Encrypted export/import with an independent passphrase.
+  tags, categories, search, swipe actions, undo delete, compact rows.
+- Encrypted export/import with an independent passphrase. Backups carry secrets
+  inside the envelope, so they restore on a new install; imports merge.
+- App-wide motion: spring presses, sliding navigation capsule, staggered
+  entrances, animated counters and a scrambling secret reveal.
 
 ### Security
 - Biometric / device-credential unlock with Keystore-wrapped master key.
@@ -51,11 +54,14 @@ observe the UI.
 ### Intelligence (all on-device)
 - Context-aware projection: suggests credentials based on the foreground app
   and clipboard MIME types.
-- Ephemeral sessions: time-limited copies with an audit trail.
+- Ephemeral sessions: time-limited copies with an audit trail, a live dashboard
+  with countdown, entry list, target app hand-off and manual end.
 - Synthetic Composer: renders `{{binding.field}}` / `{{entry:ID:field}}`
   templates into config artifacts and copies them without persisting them.
 - Derived tokens: scoped HMAC child tokens with expiry and copy limits.
   These are OmniDex-managed identifiers, not provider-issued credentials.
+- Credential health score with severity filters, and a labelled, tappable
+  credential mesh.
 
 ### Not included on purpose
 - No cloud sync, telemetry, analytics or third-party SDKs.

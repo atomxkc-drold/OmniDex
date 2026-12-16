@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,8 @@ import com.omnidex.app.domain.HistoryPoint
 import com.omnidex.app.domain.VaultEntry
 import com.omnidex.app.ui.components.GlassSurface
 import com.omnidex.app.ui.components.TagPill
+import com.omnidex.app.ui.components.AppBackground
+import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.theme.OmniDexTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -50,10 +53,12 @@ fun HistoryScreen(
     val dateFormat = SimpleDateFormat("d MMM yyyy · HH:mm", Locale.getDefault())
     var pending by remember { mutableStateOf<HistoryPoint?>(null) }
 
+    AppBackground(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -61,14 +66,16 @@ fun HistoryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
-            }
+            RoundIconButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack
+            )
             Text(
                 text = "Credential history",
                 color = colors.textPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
 
@@ -169,15 +176,21 @@ fun HistoryScreen(
             }
         }
     }
+    }
 
     pending?.let { point ->
+        val changes = mutableListOf<String>()
+        if (entry != null && point.secretBlob != entry.secret) changes.add("secret value")
+        if (entry != null && point.extrasBlob != entry.extrasBlob) changes.add("provider fields")
+        if (changes.isEmpty()) changes.add("metadata only")
         AlertDialog(
             onDismissRequest = { pending = null },
             title = { Text("Restore this version?") },
             text = {
                 Text(
-                    "The current value will be snapshotted, then this version from " +
-                        dateFormat.format(Date(point.timestamp)) + " will become active."
+                    "This snapshot from " + dateFormat.format(Date(point.timestamp)) +
+                        " restores: ${changes.joinToString()}. The current value is snapshotted first, " +
+                        "so the change can be undone."
                 )
             },
             confirmButton = {

@@ -20,6 +20,9 @@ The wrapper script may need `sh ./gradlew` on systems without `/usr/bin/env`.
 - Security logic stays in `crypto/` and `security/`, decoupled from UI.
 - Reuse `OmniDexTheme` tokens (`rowShape`, colours, typography) instead of
   hard-coded styling.
+- Use the motion primitives in `ui/motion` (`tactileClickable`,
+  `StaggeredAppear`, `AnimatedProgressRing`, `rememberScrambledReveal`) instead
+  of ad-hoc animations, and honour `reduceEffects`.
 - Entry data lives in `VaultRepository`; do not add a second persistence path.
 
 ## Hard constraints
@@ -38,10 +41,11 @@ The wrapper script may need `sh ./gradlew` on systems without `/usr/bin/env`.
 
 ## Current feature status
 
-Working and wired: vault CRUD, biometric unlock, encrypted export/import,
-sessions, context projection, mesh, canaries + events, linting + health report,
-time-machine history/restore, per-entry access policies, synthetic composer,
-derived tokens.
+Working and wired: vault CRUD + undo, biometric unlock, portable encrypted
+export/import (merge on import), sessions with a live dashboard, context
+projection, mesh, canaries + events, linting + health score, time-machine
+history/restore, per-entry access policies, synthetic composer, derived tokens,
+compact rows, app-wide motion with a speed setting.
 
 Intentionally absent: QR/NFC air-gapped transfer (the old placeholder was
 removed); cloud sync.

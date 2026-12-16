@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowForward
@@ -50,7 +51,9 @@ import com.omnidex.app.ui.components.ChipRow
 import com.omnidex.app.ui.components.ScreenHeader
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.tactileClickable
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CategoriesScreen(
     entries: List<VaultEntry>,
@@ -87,13 +90,15 @@ fun CategoriesScreen(
                     )
                     Spacer(Modifier.height(8.dp))
                 }
-                items(EntryCategories.ALL) { category ->
+                itemsIndexed(EntryCategories.ALL) { index, category ->
                     val count = byCategory[category]?.size ?: 0
                     CategoryCard(
                         category = category,
                         count = count,
+                        total = entries.size,
                         entries = byCategory[category].orEmpty(),
-                        onClick = { onOpenCategory(category) }
+                        onClick = { onOpenCategory(category) },
+                        modifier = Modifier.animateItemPlacement()
                     )
                 }
                 item {
@@ -129,16 +134,18 @@ fun CategoriesScreen(
 private fun CategoryCard(
     category: String,
     count: Int,
+    total: Int,
     entries: List<VaultEntry>,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = OmniDexTheme.colors
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(rowShape(OmniDexTheme.settings.cornerScale))
             .background(colors.row)
-            .clickable(onClick = onClick)
+            .tactileClickable(pressedScale = 0.98f, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -158,16 +165,34 @@ private fun CategoryCard(
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                category,
-                color = colors.textPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    category,
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+                com.omnidex.app.ui.motion.AnimatedCount(
+                    value = count,
+                    style = androidx.compose.ui.text.TextStyle(
+                        color = if (count > 0) colors.accent else colors.textTertiary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+            }
             Text(
                 if (count == 0) "Empty" else "$count ${if (count == 1) "entry" else "entries"}",
                 color = colors.textSecondary,
                 fontSize = 12.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            com.omnidex.app.ui.motion.CapsuleGauge(
+                fraction = if (total > 0) count.toFloat() / total.toFloat() else 0f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
             )
         }
         if (entries.isNotEmpty()) {
@@ -195,7 +220,7 @@ private fun BrandRow(name: String, brandId: String, detail: String, onClick: () 
             .fillMaxWidth()
             .clip(rowShape(OmniDexTheme.settings.cornerScale))
             .background(colors.row)
-            .clickable(onClick = onClick)
+            .tactileClickable(pressedScale = 0.985f, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

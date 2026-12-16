@@ -23,6 +23,7 @@ data class AppSettings(
     val font: String = "system",
     val uiScale: Float = 0.9f,
     val cornerScale: Float = 1.5f,
+    val animationScale: Float = 1f,
     val buttonsAtTop: Boolean = true,
     val alwaysPhoneLayout: Boolean = true,
     val showSourceInApp: Boolean = true,

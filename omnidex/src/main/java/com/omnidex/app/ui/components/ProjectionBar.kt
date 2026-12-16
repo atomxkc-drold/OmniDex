@@ -1,5 +1,11 @@
 package com.omnidex.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +28,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -40,43 +51,50 @@ fun ProjectionBar(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (entries.isEmpty()) return
     val colors = OmniDexTheme.colors
     val settings = OmniDexTheme.settings
-    GlassSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
+    var lastEntries by remember { mutableStateOf(entries) }
+    SideEffect { if (entries.isNotEmpty()) lastEntries = entries }
+    AnimatedVisibility(
+        visible = entries.isNotEmpty(),
+        enter = fadeIn(tween(220)) + slideInVertically(tween(280)) { it / 2 },
+        exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { it / 2 }
     ) {
-        Row(
-            modifier = Modifier
+        GlassSurface(
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp)
         ) {
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(entries) { entry ->
-                    ProjectionChip(
-                        entry = entry,
-                        onClick = { onCopy(entry) },
-                        onLongClick = { onOpen(entry) }
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(lastEntries) { entry ->
+                        ProjectionChip(
+                            entry = entry,
+                            onClick = { onCopy(entry) },
+                            onLongClick = { onOpen(entry) }
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Dismiss",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-            }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(28.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Dismiss",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }

@@ -1,19 +1,30 @@
 package com.omnidex.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,12 +38,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.ui.theme.OmniDexTheme
+import com.omnidex.app.ui.motion.tactileClickable
 
 data class NavItem(
     val key: String,
@@ -65,6 +79,7 @@ fun BottomPillNav(
     val colors = OmniDexTheme.colors
     val tactile = OmniDexTheme.settings.tactile
     val haptics = LocalHapticFeedback.current
+    val selectedIndex = items.indexOfFirst { it.key == selectedKey && !it.isAction }
     GlassSurface(
         modifier = modifier
             .fillMaxWidth()
@@ -72,61 +87,93 @@ fun BottomPillNav(
             .padding(horizontal = 18.dp),
         cornerRadius = 34.dp
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(6.dp)
         ) {
-            items.forEach { item ->
-                val selected = item.key == selectedKey && !item.isAction
-                val bg by animateColorAsState(
-                    targetValue = when {
-                        selected -> colors.accentSoft
-                        else -> Color.Transparent
-                    },
-                    animationSpec = tween(200),
-                    label = "nav-bg"
-                )
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp)
-                        .clip(CircleShape)
-                        .background(bg)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            if (tactile) {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            onSelect(item)
-                        },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label,
-                        tint = when {
-                            item.isAction -> colors.accent
-                            selected -> colors.accent
-                            else -> colors.textSecondary
-                        },
-                        modifier = Modifier.size(22.dp)
-                    )
-                    if (selected) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = item.label,
-                            color = colors.accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+            val gap = 4.dp
+            val itemWidth = (maxWidth - gap * (items.size - 1)) / items.size
+            val indicatorX by animateDpAsState(
+                targetValue = if (selectedIndex >= 0) (itemWidth + gap) * selectedIndex else 0.dp,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "nav-indicator-x"
+            )
+            val indicatorWidth by animateDpAsState(
+                targetValue = itemWidth,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "nav-indicator-w"
+            )
+            Box(
+                Modifier
+                    .offset(x = indicatorX)
+                    .width(indicatorWidth)
+                    .height(52.dp)
+                    .clip(CircleShape)
+                    .background(colors.accentSoft)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val selected = item.key == selectedKey && !item.isAction
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .clip(CircleShape)
+                            .tactileClickable(
+                                pressedScale = 0.92f,
+                                haptic = tactile
+                            ) {
+                                if (tactile) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                onSelect(item)
+                            },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val iconColor by animateColorAsState(
+                            targetValue = when {
+                                item.isAction -> colors.accent
+                                selected -> colors.accent
+                                else -> colors.textSecondary
+                            },
+                            animationSpec = tween(200),
+                            label = "nav-icon"
                         )
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = iconColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        AnimatedVisibility(
+                            visible = selected,
+                            enter = expandHorizontally(tween(220)) + fadeIn(tween(180)),
+                            exit = shrinkHorizontally(tween(160)) + fadeOut(tween(120))
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = item.label,
+                                    color = colors.accent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -143,9 +190,18 @@ fun ScreenHeader(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = OmniDexTheme.colors
+    val entrance = remember { androidx.compose.animation.core.Animatable(0f) }
+    val headerMs = com.omnidex.app.ui.motion.motionMs(380)
+    LaunchedEffect(Unit) {
+        entrance.animateTo(1f, androidx.compose.animation.core.tween(headerMs))
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                alpha = entrance.value
+                translationY = (1f - entrance.value) * 12f
+            }
             .padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -188,7 +244,7 @@ fun RoundIconButton(
             .size(size.dp)
             .clip(CircleShape)
             .background(background ?: Color.Transparent)
-            .clickable(onClick = onClick),
+            .tactileClickable(pressedScale = 0.88f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -209,19 +265,26 @@ fun SearchPill(
     modifier: Modifier = Modifier
 ) {
     val colors = OmniDexTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val background by animateColorAsState(
+        targetValue = androidx.compose.ui.graphics.lerp(colors.row, colors.accentSoft, if (focused) 0.55f else 0f),
+        animationSpec = tween(220),
+        label = "search-bg"
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(50.dp)
             .clip(CircleShape)
-            .background(colors.row)
+            .background(background)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Rounded.Search,
             contentDescription = null,
-            tint = colors.textSecondary,
+            tint = if (focused) colors.accent else colors.textSecondary,
             modifier = Modifier.size(20.dp)
         )
         Spacer(Modifier.width(10.dp))
@@ -229,6 +292,7 @@ fun SearchPill(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
+            interactionSource = interaction,
             textStyle = LocalTextStyle.current.copy(color = colors.textPrimary, fontSize = 15.sp),
             cursorBrush = SolidColor(colors.accent),
             modifier = Modifier.weight(1f),
@@ -266,7 +330,10 @@ fun PressableScale(
 ) {
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = tween(120),
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
         label = "press-scale"
     )
     content(Modifier.scale(scale))
@@ -318,7 +385,7 @@ fun AddPillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
         modifier = modifier
             .clip(CircleShape)
             .background(colors.accent)
-            .clickable(onClick = onClick)
+            .tactileClickable(pressedScale = 0.94f, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

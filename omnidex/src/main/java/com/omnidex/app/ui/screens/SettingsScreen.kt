@@ -379,6 +379,16 @@ fun SettingsScreen(
                             }
                         )
                         SettingsRow(
+                            title = "Compact vault rows",
+                            supporting = "Denser list: smaller tiles and one line per entry",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.compactRows,
+                                    onCheckedChange = { value -> onUpdate { it.copy(compactRows = value) } }
+                                )
+                            }
+                        )
+                        SettingsRow(
                             title = "Reset appearance",
                             supporting = "Restores colours, corners and scale. Entries are kept.",
                             onClick = onResetAppearance
@@ -403,6 +413,14 @@ fun SettingsScreen(
                                     onCheckedChange = { value -> onUpdate { it.copy(tactile = value) } }
                                 )
                             }
+                        )
+                        SliderRow(
+                            title = "Animation speed",
+                            valueLabel = "${(settings.animationScale * 100).toInt()}%",
+                            supporting = "Scales every screen transition, press bounce and reveal",
+                            value = settings.animationScale,
+                            range = 0.5f..1.5f,
+                            onChange = { value -> onUpdate { it.copy(animationScale = value) } }
                         )
                         SettingsRow {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -537,6 +555,16 @@ fun SettingsScreen(
                             }
                         )
                         SettingsRow(
+                            title = "Deny production entries by default",
+                            supporting = "Entries marked with a \"prod\" category need an explicit policy to open",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.policyDefaultDenyForProduction,
+                                    onCheckedChange = { value -> onUpdate { it.copy(policyDefaultDenyForProduction = value) } }
+                                )
+                            }
+                        )
+                        SettingsRow(
                             title = "Canary Tripwires",
                             supporting = "Synthetic honeypot credentials",
                             help = "Creates fake keys. If one is ever copied, exported or used, OmniDex records an alert, which means something leaked.",
@@ -545,6 +573,16 @@ fun SettingsScreen(
                                 ExpressiveSwitch(
                                     checked = settings.canaryEnabled,
                                     onCheckedChange = { value -> onUpdate { it.copy(canaryEnabled = value) } }
+                                )
+                            }
+                        )
+                        SettingsRow(
+                            title = "Show canary count in Settings",
+                            supporting = if (settings.canaryShowCount) "$canaryCount planted" else "Hide the number of tripwires",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.canaryShowCount,
+                                    onCheckedChange = { value -> onUpdate { it.copy(canaryShowCount = value) } }
                                 )
                             }
                         )
@@ -610,6 +648,26 @@ fun SettingsScreen(
                                 ExpressiveSwitch(
                                     checked = settings.credentialLintEnabled,
                                     onCheckedChange = { value -> onUpdate { it.copy(credentialLintEnabled = value) } }
+                                )
+                            }
+                        )
+                        SettingsRow(
+                            title = "Deep-scan every provider",
+                            supporting = "Applies provider-specific rules (JWT shape, key prefixes) to all brands",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.credentialLintDeepScanProviders.isNotEmpty(),
+                                    onCheckedChange = { value ->
+                                        onUpdate {
+                                            it.copy(
+                                                credentialLintDeepScanProviders =
+                                                    if (value) com.omnidex.app.ui.brand.BrandCatalog.credentialBrands
+                                                        .map { brand -> brand.id }
+                                                        .toSet()
+                                                    else emptySet()
+                                            )
+                                        }
+                                    }
                                 )
                             }
                         )
@@ -690,7 +748,7 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(18.dp))
                     Text(
-                        "OmniDex · local vault · AES-256-GCM + PBKDF2",
+                        "OmniDex ${com.omnidex.app.BuildConfig.VERSION_NAME} · local vault · AES-256-GCM + PBKDF2",
                         color = colors.textSecondary.copy(alpha = 0.7f),
                         fontSize = 11.sp,
                         modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)

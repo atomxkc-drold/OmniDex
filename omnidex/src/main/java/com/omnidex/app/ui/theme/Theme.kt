@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.omnidex.app.data.AppSettings
+import com.omnidex.app.ui.motion.LocalMotionScale
 
 val LocalAppColors = staticCompositionLocalOf<AppColors> {
     error("LocalAppColors accessed outside OmniDexTheme")
@@ -73,6 +74,7 @@ fun OmniDexTheme(
     }
 
     val typography = remember(settings.font) { appTypography(AppFont.from(settings.font)) }
+    val motionScale = settings.animationScale.coerceIn(0.5f, 1.6f)
 
     // Keep the transparent bars readable: dark icons on light surfaces and back.
     val view = LocalView.current
@@ -88,7 +90,8 @@ fun OmniDexTheme(
     CompositionLocalProvider(
         LocalDensity provides density,
         LocalAppColors provides colors,
-        LocalAppSettings provides settings
+        LocalAppSettings provides settings,
+        LocalMotionScale provides motionScale
     ) {
         MaterialTheme(
             colorScheme = scheme,

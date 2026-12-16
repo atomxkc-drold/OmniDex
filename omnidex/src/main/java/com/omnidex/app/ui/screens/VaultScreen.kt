@@ -2,6 +2,7 @@ package com.omnidex.app.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,14 +27,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Terminal
@@ -79,6 +84,9 @@ import com.omnidex.app.ui.components.PrimaryButton
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.FavoriteGold
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.tactileClickable
+import androidx.compose.animation.togetherWith
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
@@ -87,13 +95,14 @@ private const val FILTER_ALL = "All"
 private const val FILTER_CONTEXT = "Context"
 private const val FILTER_SESSION = "Session"
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VaultScreen(
     entries: List<VaultEntry>,
     onOpenEntry: (Long) -> Unit,
     onAdd: () -> Unit,
     onToggleFavorite: (Long) -> Unit,
-    onCopy: (VaultEntry) -> Unit,
+    onCopy: (VaultEntry) -> Boolean,
     onDelete: (VaultEntry) -> Unit,
     initialQuery: String = "",
     bottomBar: @Composable () -> Unit,
@@ -103,7 +112,13 @@ fun VaultScreen(
     onOpenProjection: (VaultEntry) -> Unit = {},
     showSessionSheet: Boolean = false,
     onShowSessionSheet: (Boolean) -> Unit = {},
-    onStartSession: (String, Int, List<Long>, String?) -> Unit = { _, _, _, _ -> }
+    onStartSession: (String, Int, List<Long>, String?) -> Unit = { _, _, _, _ -> },
+    activeSessions: List<com.omnidex.app.domain.SessionToken> = emptyList(),
+    onInjectSession: (String) -> Unit = {},
+    onEndSession: (String) -> Unit = {},
+    onPeek: (VaultEntry) -> Unit = {},
+    onEditEntry: (VaultEntry) -> Unit = {},
+    onOpenConsole: (VaultEntry) -> Unit = {}
 ) {
     val context = LocalContext.current
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
@@ -191,21 +206,48 @@ fun VaultScreen(
                             .padding(horizontal = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            "Ephemeral Sessions",
-                            color = colors.textPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Ephemeral Sessions",
+                                    color = colors.textPrimary,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (activeSessions.isEmpty()) {
+                                        "Start time-limited credential injection"
+                                    } else {
+                                        "${activeSessions.size} live · credentials expire automatically"
+                                    },
+                                    color = colors.textSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            PrimaryButton(
+                                label = "New",
+                                onClick = { onShowSessionSheet(true) },
+                                modifier = Modifier.width(96.dp)
+                            )
+                        }
+                    }
+                }
+                if (activeSessions.isEmpty()) {
+                    item {
+                        com.omnidex.app.ui.components.NoActiveSessions(
+                            onNew = { onShowSessionSheet(true) },
+                            modifier = Modifier.padding(horizontal = 20.dp)
                         )
-                        Text(
-                            "Start time-limited credential injection",
-                            color = colors.textSecondary,
-                            fontSize = 12.sp
-                        )
-                        PrimaryButton(
-                            label = "New Session",
-                            onClick = { onShowSessionSheet(true) },
-                            modifier = Modifier.fillMaxWidth()
+                    }
+                } else {
+                    itemsIndexed(activeSessions, key = { _, session -> session.id }) { index, session ->
+                        com.omnidex.app.ui.components.ActiveSessionCard(
+                            session = session,
+                            entries = entries,
+                            onInject = { onInjectSession(session.id) },
+                            onEnd = { onEndSession(session.id) },
+                            index = index,
+                            modifier = Modifier.padding(horizontal = 20.dp)
                         )
                     }
                 }
@@ -231,7 +273,11 @@ fun VaultScreen(
                         onOpen = { onOpenEntry(entry.id) },
                         onCopy = { onCopy(entry) },
                         onDelete = { onDelete(entry) },
-                        onToggleFavorite = { onToggleFavorite(entry.id) }
+                        onToggleFavorite = { onToggleFavorite(entry.id) },
+                        onPeek = { onPeek(entry) },
+                        onEdit = { onEditEntry(entry) },
+                        onOpenConsole = { onOpenConsole(entry) },
+                        modifier = Modifier.animateItemPlacement()
                     )
                 }
             }
@@ -252,7 +298,7 @@ fun VaultScreen(
                 )
             }
         }
-        if (projectionEntries.isNotEmpty() && settings.contextProjectionEnabled) {
+        if (settings.contextProjectionEnabled) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -287,9 +333,13 @@ fun VaultScreen(
 private fun EntryRow(
     entry: VaultEntry,
     onOpen: () -> Unit,
-    onCopy: () -> Unit,
+    onCopy: () -> Boolean,
     onDelete: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    onPeek: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenConsole: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = OmniDexTheme.colors
     val settings = OmniDexTheme.settings
@@ -305,9 +355,13 @@ private fun EntryRow(
     val type = EntryType.from(entry.type)
     val shape = rowShape(settings.cornerScale)
     val glass = settings.progressiveBlur && !settings.reduceEffects
+    val compact = settings.compactRows
     val brandTint = if (settings.matchIconColors) (brand?.tint ?: colors.accent) else colors.accent
+    val canaryGlow = if (entry.isCanary) {
+        com.omnidex.app.ui.motion.pulseAlpha(settings.reduceEffects, colors.error)
+    } else colors.error
 
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+    Box(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(
             modifier = Modifier
                 .matchParentSize()
@@ -334,8 +388,8 @@ private fun EntryRow(
                     detectHorizontalDragGestures(
                         onDragEnd = {
                             when {
-                                drag > threshold -> performSwipe(leftAction, onCopy, onDelete, onOpen)
-                                drag < -threshold -> performSwipe(rightAction, onCopy, onDelete, onOpen)
+                                drag > threshold -> performSwipe(leftAction, onCopy, onDelete, onOpen, onPeek, onEdit, onOpenConsole)
+                                drag < -threshold -> performSwipe(rightAction, onCopy, onDelete, onOpen, onPeek, onEdit, onOpenConsole)
                             }
                             drag = 0f
                         },
@@ -346,13 +400,13 @@ private fun EntryRow(
                         }
                     )
                 }
-                .clickable(onClick = onOpen)
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .heightIn(min = 52.dp),
+                .tactileClickable(pressedScale = 0.985f, haptic = false, onClick = onOpen)
+                .padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 12.dp)
+                .heightIn(min = if (compact) 46.dp else 52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BrandTile(brandId = entry.brandId, label = entry.title, size = 42.dp)
-            Spacer(Modifier.width(14.dp))
+            BrandTile(brandId = entry.brandId, label = entry.title, size = if (compact) 34.dp else 42.dp)
+            Spacer(Modifier.width(if (compact) 10.dp else 14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -394,7 +448,7 @@ private fun EntryRow(
                         Icon(
                             Icons.Rounded.BugReport,
                             contentDescription = "Canary tripwire",
-                            tint = colors.error,
+                            tint = canaryGlow,
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -435,18 +489,20 @@ private fun EntryRow(
                         )
                     }
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = listOfNotNull(
-                        brand?.name ?: entry.category.takeIf { it.isNotBlank() },
-                        type.label,
-                        entry.account.takeIf { it.isNotBlank() }
-                    ).joinToString(" · "),
-                    color = colors.textSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!compact) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = listOfNotNull(
+                            brand?.name ?: entry.category.takeIf { it.isNotBlank() },
+                            type.label,
+                            entry.account.takeIf { it.isNotBlank() }
+                        ).joinToString(" · "),
+                        color = colors.textSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (entry.isConsumed) {
                 TagPill("Consumed", color = colors.textTertiary.copy(alpha = 0.18f))
@@ -466,24 +522,62 @@ private fun EntryRow(
 }
 
 @Composable
-private fun CopyButton(onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color) {
+private fun CopyButton(onClick: () -> Boolean, tint: androidx.compose.ui.graphics.Color) {
     val colors = OmniDexTheme.colors
     val highlight = OmniDexTheme.settings.highlightTargets
+    var copied by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
             .background(if (highlight) colors.rowStrong else colors.row.copy(alpha = 0f))
-            .clickable(onClick = onClick),
+            .tactileClickable(pressedScale = 0.85f) {
+                if (onClick()) {
+                    copied = true
+                    scope.launch {
+                        kotlinx.coroutines.delay(1200)
+                        copied = false
+                    }
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            Icons.Rounded.ContentCopy,
-            contentDescription = "Copy value",
-            tint = tint,
-            modifier = Modifier.size(16.dp)
-        )
+        androidx.compose.animation.AnimatedContent(
+            targetState = copied,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)) +
+                    androidx.compose.animation.scaleIn(initialScale = 0.5f)) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90)) +
+                        androidx.compose.animation.scaleOut(targetScale = 0.6f))
+            },
+            label = "copy-state"
+        ) { done ->
+            if (done) {
+                com.omnidex.app.ui.motion.AnimatedCheck(
+                    visible = true,
+                    color = colors.accent,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(
+                    Icons.Rounded.ContentCopy,
+                    contentDescription = "Copy value",
+                    tint = tint,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
+}
+
+private fun swipeIcon(action: SwipeAction) = when (action) {
+    SwipeAction.COPY -> Icons.Rounded.ContentCopy
+    SwipeAction.REVEAL -> Icons.Rounded.Visibility
+    SwipeAction.DELETE -> Icons.Rounded.Delete
+    SwipeAction.EDIT -> Icons.Rounded.Edit
+    SwipeAction.OPEN -> Icons.Rounded.OpenInNew
+    SwipeAction.NONE -> Icons.Rounded.ContentCopy
 }
 
 @Composable
@@ -495,7 +589,7 @@ private fun SwipeHint(action: SwipeAction, alignEnd: Boolean) {
     ) {
         if (!alignEnd) {
             Icon(
-                imageVector = if (action == SwipeAction.DELETE) Icons.Rounded.Delete else Icons.Rounded.ContentCopy,
+                imageVector = swipeIcon(action),
                 contentDescription = null,
                 tint = colors.accent,
                 modifier = Modifier.size(18.dp)
@@ -506,7 +600,7 @@ private fun SwipeHint(action: SwipeAction, alignEnd: Boolean) {
         if (alignEnd) {
             Spacer(Modifier.width(6.dp))
             Icon(
-                imageVector = if (action == SwipeAction.DELETE) Icons.Rounded.Delete else Icons.Rounded.ContentCopy,
+                imageVector = swipeIcon(action),
                 contentDescription = null,
                 tint = colors.accent,
                 modifier = Modifier.size(18.dp)
@@ -517,14 +611,19 @@ private fun SwipeHint(action: SwipeAction, alignEnd: Boolean) {
 
 private fun performSwipe(
     action: SwipeAction,
-    onCopy: () -> Unit,
+    onCopy: () -> Boolean,
     onDelete: () -> Unit,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    onPeek: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenConsole: () -> Unit
 ) {
     when (action) {
-        SwipeAction.COPY, SwipeAction.REVEAL -> onCopy()
+        SwipeAction.COPY -> onCopy()
+        SwipeAction.REVEAL -> onPeek()
         SwipeAction.DELETE -> onDelete()
-        SwipeAction.OPEN, SwipeAction.EDIT -> onOpen()
+        SwipeAction.OPEN -> onOpenConsole()
+        SwipeAction.EDIT -> onEdit()
         SwipeAction.NONE -> Unit
     }
 }

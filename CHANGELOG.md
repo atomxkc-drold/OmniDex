@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.2.0 — Motion, live sessions and portable backups
+
+### Added
+- **Motion system** (`ui/motion`): spring press compression on every pill, row,
+  button and nav item; sliding capsule in the bottom navigation; staggered
+  list/section entrances; animated counters, gauges, score ring and check marks;
+  a scrambling secret reveal; a drifting ambient background; and breathing /
+  rotating glyphs on the unlock screen.
+- **Animation speed** setting (50–150%) in Settings → Interaction. It scales
+  every transition, press bounce and reveal.
+- **Live session dashboard**: the Session filter now lists active sessions with
+  a countdown ring, entry names, target app, Inject/Inject & open and End. The
+  target app opens after the clipboard hand-off, and session limits come from
+  Settings.
+- **Undo delete**: deleting an entry shows an undo banner for six seconds and
+  restores it with the same id.
+- **Portable backups**: exports now carry decrypted-in-memory secrets inside the
+  passphrase envelope and re-encrypt on import, so a backup restores on a fresh
+  install. Imports merge with id remapping instead of wiping the vault; old
+  same-device backups still import.
+- **Health score**: a 0–100 score ring plus severity filter chips and animated
+  counts on the health report; the Scan button spins while it works.
+- **Mesh labels**: node labels, tap-to-open, zoom reset, a legend and an animated
+  draw-in. Previously the graph was unlabelled dots.
+- **Compact vault rows** setting and a real canary-count toggle.
+- **Deep-scan every provider** toggle, and a Settings switch for deny-by-default
+  production entries.
+- Password-strength meter on first-run setup.
+
+### Fixed
+- Editing an existing entry no longer re-encrypts the stored ciphertext as if it
+  were a new secret (a title-only edit could previously corrupt the value).
+  Secret fields stay blank with “leave blank to keep the current secret”.
+- Swipe actions now match their labels: Reveal opens the detail pre-revealed,
+  Edit opens the editor, Open opens the console link.
+- Import merges instead of silently replacing, matching the settings copy.
+- Health, history, mesh, canary events and composer screens now share the app
+  background, headers and motion instead of stock Material scaffolds.
+
+### Version
+- `versionCode 3`, `versionName 1.2.0`.
+
 ## 1.1.0 — Finish the features that were already promised
 
 ### Added / completed

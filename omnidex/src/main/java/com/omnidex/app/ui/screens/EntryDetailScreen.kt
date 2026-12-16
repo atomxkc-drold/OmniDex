@@ -2,6 +2,7 @@ package com.omnidex.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +77,8 @@ import com.omnidex.app.ui.screens.PermissionSummary
 import com.omnidex.app.ui.theme.FavoriteGold
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.tactileClickable
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -87,12 +91,13 @@ fun EntryDetailScreen(
     secretPlain: () -> String,
     onBack: () -> Unit,
     onEdit: () -> Unit,
-    onCopy: () -> Unit,
+    onCopy: () -> Boolean,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
     onRegenerate: () -> Unit,
     onOpenUrl: (String) -> Unit,
     extras: Map<String, String> = emptyMap(),
+    startRevealed: Boolean = false,
     derivedEntries: List<VaultEntry> = emptyList(),
     isComposerEnabled: Boolean = false,
     requiresBiometric: Boolean = false,
@@ -126,8 +131,14 @@ fun EntryDetailScreen(
 
     fun requestReveal() {
         if (policyDeniedReason != null) return
+        if (entry.isConsumed) return
         if (revealed) {
             revealed = false
+            if (type.isSecret) {
+                // Drop the decrypted value from memory as soon as it is hidden.
+                plaintext = ""
+                plaintextLoaded = false
+            }
             return
         }
         val show = {
@@ -141,7 +152,20 @@ fun EntryDetailScreen(
         LaunchedEffect(entry.id, entry.secret) { loadPlaintext() }
     }
 
+    var autoRevealed by remember(entry.id) { mutableStateOf(false) }
+    LaunchedEffect(startRevealed, entry.id) {
+        if (startRevealed && !autoRevealed) {
+            autoRevealed = true
+            requestReveal()
+        }
+    }
+
     AppBackground(Modifier.fillMaxSize()) {
+        val entrance = remember { androidx.compose.animation.core.Animatable(0f) }
+        val entranceMs = com.omnidex.app.ui.motion.motionMs(360)
+        LaunchedEffect(entry.id) {
+            entrance.animateTo(1f, androidx.compose.animation.core.tween(entranceMs))
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -149,6 +173,10 @@ fun EntryDetailScreen(
                 .statusBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(top = 8.dp, bottom = 40.dp)
+                .graphicsLayer {
+                    alpha = entrance.value
+                    translationY = (1f - entrance.value) * 14f
+                }
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundIconButton(Icons.Rounded.ArrowBack, "Back", onBack)
@@ -163,7 +191,12 @@ fun EntryDetailScreen(
                 RoundIconButton(Icons.Rounded.Delete, "Delete entry", { confirmDelete = true })
             }
 
-            if (entry.typeValue != EntryType.LINK && entry.typeValue != EntryType.JSON && entry.typeValue != EntryType.NOTE) {
+            val canRegenerate = !entry.isDerived && (
+                entry.typeValue == EntryType.TOKEN ||
+                    entry.typeValue == EntryType.API ||
+                    entry.typeValue == EntryType.SECRET
+                )
+            if (canRegenerate) {
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier
@@ -241,6 +274,7 @@ fun EntryDetailScreen(
                 value = plaintext,
                 loaded = plaintextLoaded,
                 revealed = revealed,
+                consumed = entry.isConsumed,
                 onReveal = { requestReveal() },
                 onCopy = onCopy
             )
@@ -637,7 +671,21 @@ fun EntryDetailScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this entry?") },
-            text = { Text("${entry.title.ifBlank { "This entry" }} will be removed from the vault. This cannot be undone.") },
+            text = {
+                Text(
+                    buildString {
+                        append(entry.title.ifBlank { "This entry" })
+                        append(" will be removed from the vault. You can undo for a few seconds afterwards.")
+                        if (derivedEntries.isNotEmpty()) {
+                            append("\n\n")
+                            append("${derivedEntries.size} derived token(s) point at this entry and will keep working until revoked.")
+                        }
+                        if (entry.isCanary) {
+                            append("\n\nThis is a canary tripwire; its events stay in the audit log.")
+                        }
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") }
             },
@@ -726,13 +774,17 @@ private fun ValueCard(
     value: String,
     loaded: Boolean,
     revealed: Boolean,
+    consumed: Boolean = false,
     onReveal: () -> Unit,
-    onCopy: () -> Unit
+    onCopy: () -> Boolean
 ) {
     val colors = OmniDexTheme.colors
     val shape = rowShape(OmniDexTheme.settings.cornerScale)
     val isJson = type == EntryType.JSON
     val jsonValid = remember(value, isJson) { if (!isJson) null else validateJson(value) }
+    val scramble = com.omnidex.app.ui.motion.rememberScrambledReveal(value, revealed)
+    var copied by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Column(
         modifier = Modifier
@@ -775,58 +827,105 @@ private fun ValueCard(
         SelectionContainer(modifier = Modifier.horizontalScroll(rememberScrollState())) {
             Text(
                 text = when {
-                    revealed || type == EntryType.LINK || type == EntryType.NOTE || type == EntryType.JSON ->
+                    consumed -> "Consumed · destroyed after first use"
+                    type == EntryType.LINK || type == EntryType.NOTE || type == EntryType.JSON ->
                         value.ifBlank { if (loaded) "—" else "••••••••••••" }
+                    revealed -> scramble.ifBlank { value }
                     else -> masked
                 },
-                color = colors.textPrimary,
+                color = if (consumed) colors.textTertiary else colors.textPrimary,
                 fontSize = if (isJson) 12.sp else 15.sp,
-                fontFamily = if (isJson) FontFamily.Monospace else FontFamily.Monospace,
+                fontFamily = FontFamily.Monospace,
                 lineHeight = if (isJson) 18.sp else 22.sp
             )
         }
 
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (type != EntryType.JSON && type != EntryType.NOTE) {
+            if (!consumed && type != EntryType.JSON && type != EntryType.NOTE) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .clip(CircleShape)
                         .background(colors.rowInset)
-                        .clickable(onClick = onReveal)
+                        .tactileClickable(pressedScale = 0.94f, onClick = onReveal)
                         .padding(vertical = 11.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        if (revealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = revealed,
+                        transitionSpec = {
+                            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+                                androidx.compose.animation.scaleIn(initialScale = 0.6f)) togetherWith
+                                (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)))
+                        },
+                        label = "reveal-icon"
+                    ) { shown ->
+                        Icon(
+                            if (shown) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Spacer(Modifier.width(6.dp))
                     Text(if (revealed) "Hide" else "Reveal", color = colors.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
+            if (!consumed) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(CircleShape)
                     .background(colors.accent)
-                    .clickable(onClick = onCopy)
+                    .tactileClickable(pressedScale = 0.94f) {
+                        if (onCopy()) {
+                            copied = true
+                            scope.launch {
+                                kotlinx.coroutines.delay(1200)
+                                copied = false
+                            }
+                        }
+                    }
                     .padding(vertical = 11.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Rounded.ContentCopy,
-                    contentDescription = null,
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("Copy", color = colors.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                androidx.compose.animation.AnimatedContent(
+                    targetState = copied,
+                    transitionSpec = {
+                        (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(120)) +
+                            androidx.compose.animation.scaleIn(initialScale = 0.6f)) togetherWith
+                            (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90)))
+                    },
+                    label = "value-copy"
+                ) { done ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (done) {
+                            com.omnidex.app.ui.motion.AnimatedCheck(
+                                visible = true,
+                                color = colors.onAccent,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = colors.onAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (done) "Copied" else "Copy",
+                            color = colors.onAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
             }
         }
     }

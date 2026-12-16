@@ -60,6 +60,7 @@ import com.omnidex.app.ui.components.ExpressiveTextField
 import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -207,13 +208,18 @@ fun TypePillRow(
         items(options, key = { it.key }) { entryType ->
             val isSelected = entryType == selected
             val icon = typeIcon(entryType)
+            val background by androidx.compose.animation.animateColorAsState(
+                targetValue = if (isSelected) colors.accent else colors.row,
+                animationSpec = androidx.compose.animation.core.tween(200),
+                label = "type-pill"
+            )
             Box(
                 modifier = Modifier
                     .wrapContentWidth()
                     .clip(CircleShape)
-                    .background(if (isSelected) colors.accent else colors.row)
+                    .background(background)
                     .then(if (isSelected) Modifier.border(1.dp, colors.accent, CircleShape) else Modifier)
-                    .clickable { onSelect(entryType) }
+                    .tactileClickable(pressedScale = 0.92f) { onSelect(entryType) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Row(

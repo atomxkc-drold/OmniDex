@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,12 +50,13 @@ import com.omnidex.app.ui.components.ExpressiveTextField
 import com.omnidex.app.ui.components.PrimaryButton
 import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.SecondaryButton
+import com.omnidex.app.ui.motion.shake
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
 
 @Composable
 fun ExportScreen(
-    vaultJson: String,
+    vaultJson: () -> String,
     onBack: () -> Unit
 ) {
     val colors = OmniDexTheme.colors
@@ -111,7 +113,7 @@ fun ExportScreen(
             PrimaryButton(
                 label = "Encrypt and prepare",
                 onClick = {
-                    error = runCatching { ExportManager.export(vaultJson, passphrase) }
+                    error = runCatching { ExportManager.export(vaultJson(), passphrase) }
                         .onSuccess { result = it }
                         .exceptionOrNull()?.message
                 }
@@ -235,7 +237,7 @@ fun ImportScreen(
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "Paste an exported payload and its passphrase. Importing replaces the current vault.",
+                "Paste an exported payload and its passphrase. Importing merges these entries into the current vault.",
                 color = colors.textSecondary,
                 fontSize = 13.sp,
                 lineHeight = 19.sp
@@ -263,9 +265,17 @@ fun ImportScreen(
                 isSecret = true
             )
             Spacer(Modifier.height(6.dp))
-            ErrorLine(error)
+            Box(Modifier.shake(error)) {
+                ErrorLine(error)
+            }
             if (message != null) {
                 Text(message!!, color = colors.accent, fontSize = 12.sp, modifier = Modifier.padding(8.dp))
+            }
+            LaunchedEffect(message) {
+                if (message != null) {
+                    kotlinx.coroutines.delay(1100)
+                    onBack()
+                }
             }
             Spacer(Modifier.height(12.dp))
             PrimaryButton(

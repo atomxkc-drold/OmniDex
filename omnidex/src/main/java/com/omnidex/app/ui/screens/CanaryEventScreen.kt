@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -25,7 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.security.AuditLogger
+import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.GlassSurface
+import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.theme.OmniDexTheme
 import org.json.JSONObject
@@ -54,10 +57,12 @@ fun CanaryEventScreen(
             .reversed()
     }
 
+    AppBackground(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
@@ -65,15 +70,17 @@ fun CanaryEventScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
-            }
+            RoundIconButton(
+                icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                onClick = onBack
+            )
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "Canary events",
                     color = colors.textPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     text = if (events.isEmpty()) "No trips recorded" else "${events.size} trip(s) recorded",
@@ -145,6 +152,7 @@ fun CanaryEventScreen(
                 }
             }
         }
+    }
     }
 }
 

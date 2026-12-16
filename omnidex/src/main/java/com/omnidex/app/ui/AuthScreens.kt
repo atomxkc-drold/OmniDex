@@ -1,5 +1,6 @@
 package com.omnidex.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,6 +46,9 @@ import com.omnidex.app.ui.components.ErrorLine
 import com.omnidex.app.ui.components.ExpressiveTextField
 import com.omnidex.app.ui.components.PrimaryButton
 import com.omnidex.app.ui.components.SecondaryButton
+import com.omnidex.app.ui.motion.breathing
+import com.omnidex.app.ui.motion.rotatingAngle
+import com.omnidex.app.ui.motion.shake
 import com.omnidex.app.ui.theme.OmniDexTheme
 
 @Composable
@@ -59,20 +68,7 @@ private fun AuthShell(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(76.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Key,
-                    contentDescription = null,
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(34.dp)
-                )
-            }
+            VaultGlyph()
             Spacer(Modifier.height(22.dp))
             Text(
                 text = title,
@@ -136,7 +132,43 @@ fun SetupScreen(
             isSecret = true
         )
         Spacer(Modifier.height(6.dp))
-        ErrorLine(localError ?: error)
+        Box(Modifier.shake(localError ?: error)) {
+            ErrorLine(localError ?: error)
+        }
+        if (password.isNotEmpty()) {
+            val strength = passwordStrength(password)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Strength",
+                    color = colors.textSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.width(54.dp)
+                )
+                com.omnidex.app.ui.motion.CapsuleGauge(
+                    fraction = strength,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(5.dp),
+                    color = when {
+                        strength >= 0.75f -> colors.accent
+                        strength >= 0.45f -> colors.warning
+                        else -> colors.error
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        strength >= 0.85f -> "Strong"
+                        strength >= 0.6f -> "Good"
+                        strength >= 0.4f -> "Fair"
+                        else -> "Weak"
+                    },
+                    color = colors.textSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
         Spacer(Modifier.height(14.dp))
         PrimaryButton(
             label = "Create vault",
@@ -193,7 +225,9 @@ fun UnlockScreen(
             isSecret = true
         )
         Spacer(Modifier.height(6.dp))
-        ErrorLine(error)
+        Box(Modifier.shake(error)) {
+            ErrorLine(error)
+        }
         Spacer(Modifier.height(14.dp))
         PrimaryButton(label = "Unlock", onClick = { onSubmitPassword(password) })
         if (biometricAvailable) {
@@ -232,4 +266,75 @@ fun UnlockScreen(
             )
         }
     }
+}
+
+/**
+ * Animated vault mark: a slow dashed orbit around a breathing key. Pure Canvas,
+ * no assets, and it stops when "Reduce visual effects" is on.
+ */
+@Composable
+private fun VaultGlyph(size: androidx.compose.ui.unit.Dp = 96.dp) {
+    val colors = OmniDexTheme.colors
+    val reduce = OmniDexTheme.settings.reduceEffects
+    val angle = rotatingAngle(!reduce, 14000)
+    Box(
+        modifier = Modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .rotate(angle)
+        ) {
+            val stroke = 1.8.dp.toPx()
+            val radius = this.size.minDimension / 2f - stroke
+            drawCircle(
+                color = colors.accent.copy(alpha = 0.55f),
+                radius = radius,
+                style = Stroke(
+                    width = stroke,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 13f), 0f)
+                )
+            )
+            drawCircle(
+                color = colors.accent.copy(alpha = 0.14f),
+                radius = radius * 0.86f
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(size * 0.66f)
+                .breathing(!reduce, amplitude = 0.045f)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            colors.accent,
+                            colors.accent.copy(alpha = 0.72f)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Key,
+                contentDescription = null,
+                tint = colors.onAccent,
+                modifier = Modifier.size(30.dp)
+            )
+        }
+    }
+}
+
+/** 0..1 heuristic used by the setup screen strength meter. */
+private fun passwordStrength(value: String): Float {
+    if (value.isEmpty()) return 0f
+    var score = 0f
+    if (value.length >= 8) score += 0.25f
+    if (value.length >= 12) score += 0.2f
+    if (value.length >= 16) score += 0.1f
+    if (value.any { it.isUpperCase() } && value.any { it.isLowerCase() }) score += 0.2f
+    if (value.any { it.isDigit() }) score += 0.12f
+    if (value.any { !it.isLetterOrDigit() }) score += 0.18f
+    return score.coerceIn(0f, 1f)
 }

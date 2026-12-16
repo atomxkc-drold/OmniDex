@@ -8,7 +8,8 @@ data class SessionToken(
     val targetPackage: String? = null,
     val entryIds: List<Long>,
     val expiresAt: Long,
-    val sessionKey: ByteArray
+    val sessionKey: ByteArray,
+    val createdAt: Long = System.currentTimeMillis()
 ) {
     fun isExpired(): Boolean = System.currentTimeMillis() >= expiresAt
 

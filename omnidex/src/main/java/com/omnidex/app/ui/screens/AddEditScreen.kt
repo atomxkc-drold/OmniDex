@@ -89,6 +89,7 @@ import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.SettingsRow
 import com.omnidex.app.ui.screens.TypePillRow
 import com.omnidex.app.ui.theme.OmniDexTheme
+import com.omnidex.app.ui.motion.shake
 import com.omnidex.app.ui.theme.FavoriteGold
 import com.omnidex.app.ui.theme.rowShape
 import java.text.SimpleDateFormat
@@ -102,6 +103,7 @@ fun AddEditScreen(
     initialBrandId: String? = null,
     knownTags: List<String> = emptyList(),
     existingExtras: Map<String, String> = emptyMap(),
+    existingPlainSecret: String = "",
     allEntries: List<VaultEntry> = emptyList(),
     onSave: (VaultEntry, String?, Map<String, String>) -> Unit,
     onCancel: () -> Unit,
@@ -123,7 +125,7 @@ fun AddEditScreen(
     }
     var account by remember(existing?.id) { mutableStateOf(existing?.account ?: "") }
     var usedBy by remember(existing?.id) { mutableStateOf(existing?.usedBy ?: "") }
-    var secret by remember(existing?.id) { mutableStateOf(existing?.secret ?: "") }
+    var secret by remember(existing?.id) { mutableStateOf(existingPlainSecret) }
     var generateUrl by remember(existing?.id) {
         mutableStateOf(existing?.generateUrl ?: BrandCatalog.consoleFor(initialBrandId ?: "") ?: "")
     }
@@ -453,9 +455,9 @@ fun AddEditScreen(
                         else -> "Secret value"
                     },
                     placeholder = when (type) {
-                        EntryType.JSON -> "{ \"type\": \"service_account\", … }"
+                        EntryType.JSON -> if (existing != null && secret.isBlank()) "Leave blank to keep the current JSON value" else "{ \"type\": \"service_account\", … }"
                         EntryType.LINK -> "https://…"
-                        else -> "Paste the key or token"
+                        else -> if (existing != null && secret.isBlank()) "Leave blank to keep the current secret" else "Paste the key or token"
                     },
                     isSecret = type != EntryType.JSON && type != EntryType.NOTE,
                     monospace = true,
@@ -739,7 +741,9 @@ fun AddEditScreen(
             }
 
             item {
-                ErrorLine(error)
+                Box(Modifier.shake(error)) {
+                    ErrorLine(error)
+                }
                 Spacer(Modifier.height(6.dp))
                 PrimaryButton(
                     label = if (isNew) "Save to vault" else "Save changes",

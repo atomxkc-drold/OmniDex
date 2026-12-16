@@ -50,6 +50,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.bloomOffset
+import com.omnidex.app.ui.motion.rememberBloomMotion
+import com.omnidex.app.ui.motion.tactileClickable
+import androidx.compose.ui.graphics.graphicsLayer
 
 /**
  * Canvas with the theme gradient plus two very soft accent blooms.
@@ -63,18 +67,26 @@ fun AppBackground(
     val colors = OmniDexTheme.colors
     val settings = OmniDexTheme.settings
     val glow = if (settings.progressiveBlur) 1f else 0.5f
+    val ambient = settings.gradientBackground && !settings.reduceEffects
+    val (driftX, driftY, breathe) = rememberBloomMotion(ambient)
     Box(
         modifier = modifier
             .background(
                 Brush.verticalGradient(listOf(colors.canvas, colors.canvasBottom))
             )
     ) {
-        if (settings.gradientBackground && !settings.reduceEffects) {
+        if (ambient) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 40.dp, end = 0.dp)
                     .size(240.dp)
+                    .graphicsLayer {
+                        translationX = bloomOffset(driftX, 0f)
+                        translationY = bloomOffset(driftY, 0.28f)
+                        scaleX = breathe
+                        scaleY = breathe
+                    }
                     .blur(if (settings.progressiveBlur) 90.dp else 0.dp)
                     .background(colors.accent.copy(alpha = 0.22f * glow), CircleShape)
             )
@@ -82,6 +94,12 @@ fun AppBackground(
                 Modifier
                     .align(Alignment.BottomStart)
                     .size(200.dp)
+                    .graphicsLayer {
+                        translationX = bloomOffset(driftY, 0.5f)
+                        translationY = bloomOffset(driftX, 0.75f)
+                        scaleX = breathe
+                        scaleY = breathe
+                    }
                     .blur(if (settings.progressiveBlur) 100.dp else 0.dp)
                     .background(colors.accent.copy(alpha = 0.14f * glow), CircleShape)
             )
@@ -89,6 +107,12 @@ fun AppBackground(
                 Modifier
                     .align(Alignment.Center)
                     .size(280.dp)
+                    .graphicsLayer {
+                        translationX = bloomOffset(driftX, 0.9f)
+                        translationY = bloomOffset(driftY, 0.35f)
+                        scaleX = breathe
+                        scaleY = breathe
+                    }
                     .blur(if (settings.progressiveBlur) 120.dp else 0.dp)
                     .background(colors.accent.copy(alpha = 0.07f * glow), CircleShape)
             )
@@ -111,7 +135,7 @@ fun SectionHeader(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onToggle)
+            .tactileClickable(pressedScale = 0.985f, onClick = onToggle)
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -129,11 +153,21 @@ fun SectionHeader(
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f)
         )
+        val rotation by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+            ),
+            label = "section-chevron"
+        )
         Icon(
-            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            imageVector = Icons.Rounded.ExpandMore,
             contentDescription = if (expanded) "Collapse $title" else "Expand $title",
             tint = colors.accent.copy(alpha = 0.85f),
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { rotationZ = rotation }
         )
     }
 }
@@ -193,7 +227,7 @@ fun SettingsRow(
             .clip(shape)
             .background(base)
             .then(if (glass) Modifier.border(1.dp, colors.glassSheen, shape) else Modifier)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.tactileClickable(pressedScale = 0.985f, onClick = onClick) else Modifier)
             .padding(horizontal = contentPadding, vertical = 13.dp)
             .defaultMinSize(minHeight = 32.dp)
     ) {
@@ -291,7 +325,7 @@ fun NestedRow(
             .fillMaxWidth()
             .clip(rowShape(OmniDexTheme.settings.cornerScale))
             .background(colors.rowInset)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.tactileClickable(pressedScale = 0.98f, onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 11.dp)
     ) {
         Text(label, color = colors.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)

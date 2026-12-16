@@ -72,6 +72,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val _activeSessions = MutableStateFlow<List<SessionToken>>(emptyList())
     val activeSessions: StateFlow<List<SessionToken>> = _activeSessions.asStateFlow()
 
+    /** Last deleted entry, kept briefly so the vault can offer Undo. */
+    data class DeletedNotice(val entry: VaultEntry, val at: Long = System.currentTimeMillis())
+    private val _deleted = MutableStateFlow<DeletedNotice?>(null)
+    val deleted: StateFlow<DeletedNotice?> = _deleted.asStateFlow()
+
     init {
         // A process restart clears the session; make sure the state agrees.
         if (!Session.isUnlocked && _lockState.value == LockState.UNLOCKED) {
@@ -303,12 +308,30 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteEntry(id: Long) {
         val entry = repo()?.getById(id)
-        if (entry != null && com.omnidex.app.domain.CustomLogos.isCustom(entry.brandId)) {
-            com.omnidex.app.domain.CustomLogos.delete(appContext, entry.brandId)
-        }
         repo()?.delete(id)
         AccessPolicyEngine.clearCache()
         AuditLogger.log(appContext, "entry_deleted", entry?.title ?: id.toString())
+        if (entry != null) {
+            _deleted.value = DeletedNotice(entry)
+            viewModelScope.launch {
+                delay(6_000)
+                if (_deleted.value?.entry?.id == id) _deleted.value = null
+            }
+        }
+    }
+
+    /** Restores the last deleted entry with its original id and secret. */
+    fun undoDelete(): Boolean {
+        val notice = _deleted.value ?: return false
+        val restored = repo()?.upsert(notice.entry) ?: return false
+        _deleted.value = null
+        AccessPolicyEngine.clearCache()
+        AuditLogger.log(appContext, "entry_restored", restored.title)
+        return true
+    }
+
+    fun dismissUndo() {
+        _deleted.value = null
     }
 
     fun toggleFavorite(id: Long) {
@@ -433,15 +456,26 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun exportAll(): String {
-        val data = repo()?.exportJson() ?: "[]"
+        val r = repo() ?: return "[]"
         if (settingsRepo.current.canaryEnabled) {
-            val entries = repo()?.all ?: emptyList()
-            val canaries = entries.count { it.isCanary }
+            val canaries = r.all.count { it.isCanary }
             if (canaries > 0) {
                 CanaryLogger.log(CanaryAccessVector.EXPORT, 0, mapOf("count" to canaries.toString()), appContext)
             }
         }
-        return data
+        // Portable format: secrets are decrypted only in memory while the
+        // passphrase envelope is built, so the backup opens on any device.
+        return com.omnidex.app.data.VaultTransfer.encode(
+            entries = r.all,
+            secret = { entry -> r.decryptValue(entry.secret) },
+            extras = { entry -> extrasOf(entry) },
+            historySecret = { point -> r.decryptValue(point.secretBlob) },
+            historyExtras = { point ->
+                val plain = r.decryptValue(point.extrasBlob)
+                if (plain.isBlank()) emptyMap()
+                else runCatching { json.decodeFromString<Map<String, String>>(plain) }.getOrDefault(emptyMap())
+            }
+        )
     }
 
     fun importJson(entries: List<VaultEntry>) {
@@ -452,20 +486,55 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /** Decodes a decrypted export payload and replaces the vault. */
     fun importFromJson(vaultJson: String): String? {
         val r = repo() ?: return "Vault is locked"
-        val decoded = runCatching {
-            kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
-                .decodeFromString<List<VaultEntry>>(vaultJson)
-        }.getOrElse { return "That payload is not a valid vault" }
+        val decoded = com.omnidex.app.data.VaultTransfer.decode(
+            payload = vaultJson,
+            encryptSecret = { plain -> r.encryptValue(plain) },
+            encryptExtras = { plain -> r.encryptValue(plain) }
+        ) ?: return "That payload is not a valid vault"
         if (settingsRepo.current.canaryEnabled) {
             val canaries = decoded.count { it.isCanary }
             if (canaries > 0) {
                 CanaryLogger.log(CanaryAccessVector.IMPORT, 0, mapOf("count" to canaries.toString()), appContext)
             }
         }
-        r.replaceAll(decoded)
-        AuditLogger.log(appContext, "import", "${decoded.size} entries")
+        // Merge into the existing vault instead of wiping it. Conflicting ids
+        // are remapped, and derived-token links follow their parent.
+        val existing = r.all
+        val usedIds = existing.map { it.id }.toMutableSet()
+        var nextId = (usedIds.maxOrNull() ?: 0L)
+        fun freshId(): Long {
+            do {
+                nextId += 1L
+            } while (nextId in usedIds)
+            usedIds.add(nextId)
+            return nextId
+        }
+        val idMap = mutableMapOf<Long, Long>()
+        val prepared = decoded.map { entry ->
+            val id = entry.id
+            if (id <= 0L || !usedIds.add(id)) {
+                val replacement = freshId()
+                if (id != 0L) idMap[id] = replacement
+                entry.copy(id = replacement)
+            } else {
+                if (id > nextId) nextId = id
+                entry
+            }
+        }.map { entry ->
+            val parent = entry.derivedFromId
+            if (parent != null && idMap.containsKey(parent)) {
+                entry.copy(derivedFromId = idMap[parent])
+            } else entry
+        }
+        r.replaceAll(existing + prepared)
+        AuditLogger.log(appContext, "import", "${prepared.size} entries merged")
         refreshLint()
-        return null
+        val unreadable = prepared.count { entry ->
+            entry.secret.isNotBlank() && r.decryptValue(entry.secret).isBlank()
+        }
+        return if (unreadable > 0) {
+            "Imported $unreadable value(s) that this vault cannot decrypt. They came from a backup tied to another device key; re-export with 1.2.0 or newer."
+        } else null
     }
 
     // Context Projection
@@ -497,7 +566,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (_lockState.value != LockState.UNLOCKED) return "Vault locked"
         if (entryIds.size > s.sessionMaxEntries) return "Too many entries (max ${s.sessionMaxEntries})"
         if (ttlMinutes > s.sessionMaxTtlMinutes) return "TTL too long (max ${s.sessionMaxTtlMinutes} min)"
-        if (_activeSessions.value.size >= s.sessionMaxConcurrent) return "Too many concurrent sessions"
+        if (_activeSessions.value.count { !it.isExpired() } >= s.sessionMaxConcurrent) return "Too many concurrent sessions"
         val masterKey = Session.masterKey ?: return "No session key"
         
         // Check for canaries
@@ -539,13 +608,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         AuditLogger.log(appContext, "session_ended", session?.scopeLabel ?: sessionId)
     }
 
-    fun injectSession(sessionId: String) {
-        val session = _activeSessions.value.find { it.id == sessionId } ?: return
+    /** Copies the session's entries as a ready-to-paste block and opens its target. */
+    fun injectSession(sessionId: String): String? {
+        val session = _activeSessions.value.find { it.id == sessionId } ?: return "Session not found"
         if (session.isExpired()) {
             endSession(sessionId)
-            return
+            return "That session expired"
         }
-        val r = repo() ?: return
+        val r = repo() ?: return "Vault is locked"
+        val values = mutableListOf<String>()
         session.entryIds.forEach { id ->
             val entry = r.getById(id) ?: return@forEach
             val policyDecision = AccessPolicyEngine.evaluate(entry, appContext, settingsRepo.current)
@@ -558,15 +629,30 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             }
             val decrypted = decrypt(entry.secret, id)
             if (decrypted.isNotBlank()) {
-                com.omnidex.app.security.ClipboardGuard.copy(
-                    context = appContext,
-                    label = "Session:${session.scopeLabel}:${entry.title}",
-                    value = decrypted,
-                    clearAfterMs = 5000L
-                )
+                values += if (session.entryIds.size == 1) decrypted else "${entry.title}=$decrypted"
             }
         }
+        if (values.isEmpty()) return "Nothing in this session could be read"
+        com.omnidex.app.security.ClipboardGuard.copy(
+            context = appContext,
+            label = "Session:${session.scopeLabel}",
+            value = values.joinToString("\n"),
+            clearAfterMs = 5_000L
+        )
         AuditLogger.log(appContext, "session_injected", session.scopeLabel)
+        val launched = session.targetPackage?.let { launchApp(it) } ?: false
+        return when {
+            session.targetPackage == null -> null
+            launched -> null
+            else -> "Copied · that target app is not launchable"
+        }
+    }
+
+    /** Opens an installed app, used to hand a session clipboard over. */
+    fun launchApp(packageName: String): Boolean {
+        val intent = appContext.packageManager.getLaunchIntentForPackage(packageName) ?: return false
+        intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { appContext.startActivity(intent) }.isSuccess
     }
     
     // Time-Machine

@@ -2,6 +2,8 @@ package com.omnidex.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.tactileClickable
 import kotlin.math.roundToInt
 
 /**
@@ -82,7 +86,10 @@ fun ExpressiveSwitch(
     )
     val knob by animateDpAsState(
         targetValue = if (checked) 26.dp else 2.dp,
-        animationSpec = tween(190),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "switch-knob"
     )
     val knobColor by animateColorAsState(
@@ -203,54 +210,78 @@ fun <T> ExpressiveSegmented(
     val tactile = OmniDexTheme.settings.tactile
     val haptics = LocalHapticFeedback.current
     val scale = OmniDexTheme.settings.cornerScale
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(rowShape(scale))
             .background(colors.row)
-            .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(5.dp)
     ) {
-        options.forEach { option ->
-            val isSelected = option == selected
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) colors.accentSoft else Color.Transparent,
-                animationSpec = tween(200),
-                label = "segment-bg"
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gap = 4.dp
+            val itemWidth = if (options.isEmpty()) 0.dp
+            else (maxWidth - gap * (options.size - 1)) / options.size
+            val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+            val thumbX by animateDpAsState(
+                targetValue = (itemWidth + gap) * selectedIndex,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                label = "segment-thumb"
             )
-            val contentColor = if (isSelected) colors.accent else colors.textSecondary
-            Row(
-                modifier = Modifier
-                    .weight(1f)
+            Box(
+                Modifier
+                    .offset(x = thumbX)
+                    .width(itemWidth)
                     .height(42.dp)
                     .clip(RoundedCornerShape(percent = 42))
-                    .background(bg)
-                    .clickable {
-                        if (tactile) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                        onSelect(option)
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+                    .background(colors.accentSoft)
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(gap)
             ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon(option),
-                        contentDescription = null,
-                        tint = contentColor,
-                        modifier = Modifier.size(16.dp)
+                options.forEach { option ->
+                    val isSelected = option == selected
+                    val contentColor by animateColorAsState(
+                        targetValue = if (isSelected) colors.accent else colors.textSecondary,
+                        animationSpec = tween(200),
+                        label = "segment-content"
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(percent = 42))
+                            .tactileClickable(pressedScale = 0.94f, haptic = tactile) {
+                                if (tactile) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                onSelect(option)
+                            },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (icon != null) {
+                            Icon(
+                                imageVector = icon(option),
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = label(option),
+                            color = contentColor,
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-                Text(
-                    text = label(option),
-                    color = contentColor,
-                    fontSize = 13.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
@@ -274,11 +305,16 @@ fun <T> ChipRow(
     ) {
         options.forEach { option ->
             val isSelected = option == selected
+            val background by animateColorAsState(
+                targetValue = if (isSelected) colors.canvas else colors.row,
+                animationSpec = tween(200),
+                label = "chip-bg"
+            )
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (isSelected) colors.canvas else colors.row)
-                    .clickable { onSelect(option) }
+                    .background(background)
+                    .tactileClickable(pressedScale = 0.93f) { onSelect(option) }
                     .padding(horizontal = 18.dp, vertical = 11.dp)
             ) {
                 Text(
@@ -357,11 +393,16 @@ fun TagPill(
     val colors = OmniDexTheme.colors
     val background = if (selected == true) colors.accent else color
     val content = if (selected == true) colors.onAccent else colors.textPrimary
+    val animatedBackground by animateColorAsState(
+        targetValue = background,
+        animationSpec = tween(200),
+        label = "tag-bg"
+    )
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(background)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .background(animatedBackground)
+            .then(if (onClick != null) Modifier.tactileClickable(pressedScale = 0.9f, onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(text, color = content, fontSize = 11.sp, maxLines = 1)

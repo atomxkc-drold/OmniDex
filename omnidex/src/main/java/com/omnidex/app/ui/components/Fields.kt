@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.tactileClickable
 
 /**
  * Tinted text field used everywhere. Focus thickens the accent hairline instead
@@ -68,12 +70,26 @@ fun ExpressiveTextField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = rowShape(OmniDexTheme.settings.cornerScale)
+    val fieldBackground by androidx.compose.animation.animateColorAsState(
+        targetValue = androidx.compose.ui.graphics.lerp(
+            colors.row,
+            colors.accentSoft,
+            if (focused) 0.45f else 0f
+        ),
+        animationSpec = androidx.compose.animation.core.tween(220),
+        label = "field-bg"
+    )
+    val labelColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (focused) colors.accent else colors.textSecondary,
+        animationSpec = androidx.compose.animation.core.tween(180),
+        label = "field-label"
+    )
 
     Column(modifier) {
         if (label != null) {
             Text(
                 label,
-                color = colors.textSecondary,
+                color = labelColor,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
             )
@@ -82,7 +98,7 @@ fun ExpressiveTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(colors.row)
+                .background(fieldBackground)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .heightIn(min = minHeight.dp - 24.dp)
         ) {
@@ -155,21 +171,37 @@ fun PrimaryButton(
     enabled: Boolean = true
 ) {
     val colors = OmniDexTheme.colors
+    val background by androidx.compose.animation.animateColorAsState(
+        targetValue = if (enabled) colors.accent else colors.trackOff,
+        animationSpec = androidx.compose.animation.core.tween(220),
+        label = "primary-bg"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
             .clip(CircleShape)
-            .background(if (enabled) colors.accent else colors.trackOff)
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(background)
+            .tactileClickable(enabled = enabled, pressedScale = 0.95f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            label,
-            color = if (enabled) colors.onAccent else colors.textSecondary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold
-        )
+        androidx.compose.animation.AnimatedContent(
+            targetState = label,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) +
+                    androidx.compose.animation.scaleIn(initialScale = 0.92f)) togetherWith
+                    (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
+                        androidx.compose.animation.scaleOut(targetScale = 0.92f))
+            },
+            label = "button-label"
+        ) { text ->
+            Text(
+                text,
+                color = if (enabled) colors.onAccent else colors.textSecondary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
@@ -186,7 +218,7 @@ fun SecondaryButton(
             .height(50.dp)
             .clip(CircleShape)
             .background(colors.row)
-            .clickable(onClick = onClick),
+            .tactileClickable(pressedScale = 0.95f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)

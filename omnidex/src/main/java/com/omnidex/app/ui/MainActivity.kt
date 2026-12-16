@@ -73,6 +73,7 @@ import com.omnidex.app.ui.UnlockScreen
 import com.omnidex.app.ui.biometric.BiometricGate
 import com.omnidex.app.ui.components.BottomPillNav
 import com.omnidex.app.ui.components.NavItem
+import com.omnidex.app.ui.components.UndoBanner
 import com.omnidex.app.ui.screens.AddEditScreen
 import com.omnidex.app.ui.screens.CanaryEventScreen
 import com.omnidex.app.ui.screens.CategoriesScreen
@@ -276,32 +277,36 @@ class MainActivity : FragmentActivity() {
         var unlockError by remember { mutableStateOf<String?>(null) }
 
         val entries by viewModel.entries.collectAsStateWithLifecycle()
+        val activeSessions by viewModel.activeSessions.collectAsStateWithLifecycle()
+        val deletedEntry by viewModel.deleted.collectAsStateWithLifecycle()
+        val motionScale = com.omnidex.app.ui.motion.LocalMotionScale.current.coerceIn(0.5f, 1.6f)
 
-        fun performCopy(entry: VaultEntry) {
+        fun performCopy(entry: VaultEntry): Boolean {
             val error = viewModel.copyText(entry.id, "", entry.title)
             if (error != null) {
                 toast(error)
-                return
+                return false
             }
             if (entry.burnAfterRead && !entry.isConsumed) viewModel.consumeOnce(entry.id)
             toast(if (settings.clipboardClear) "Copied · clears in 45s" else "Copied")
+            return true
         }
 
-        fun copyEntry(entry: VaultEntry) {
+        fun copyEntry(entry: VaultEntry): Boolean {
             if (entry.burnAfterRead && entry.isConsumed) {
                 toast("This secret was consumed")
-                return
+                return false
             }
             val decision = viewModel.evaluatePolicy(entry)
             if (!decision.allow) {
                 toast(decision.reason.ifBlank { "Access denied by policy" })
-                return
+                return false
             }
             if (AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in decision.requiredActions) {
                 promptPolicyBiometric { performCopy(entry) }
-            } else {
-                performCopy(entry)
+                return false
             }
+            return performCopy(entry)
         }
 
         fun handleOpen(url: String) {
@@ -316,6 +321,12 @@ class MainActivity : FragmentActivity() {
             if (lockState == VaultViewModel.LockState.LOCKED) {
                 resetTo(Screen.Vault)
                 webUrl = null
+            }
+        }
+
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            if (lockState == VaultViewModel.LockState.UNLOCKED) {
+                viewModel.refreshProjection(this@MainActivity)
             }
         }
 
@@ -403,10 +414,12 @@ class MainActivity : FragmentActivity() {
                     transitionSpec = {
                         // Push slides in from the right, back slides the other way.
                         val direction = if (goingBack) -1 else 1
-                        (slideInHorizontally(tween(260)) { width -> width * direction } +
-                            fadeIn(tween(180))) togetherWith
-                            (slideOutHorizontally(tween(260)) { width -> -width * direction / 3 } +
-                                fadeOut(tween(180)))
+                        val enterMs = (300 * motionScale).toInt().coerceAtLeast(60)
+                        val exitMs = (220 * motionScale).toInt().coerceAtLeast(50)
+                        (slideInHorizontally(tween(enterMs)) { width -> width * direction / 2 } +
+                            fadeIn(tween(exitMs))) togetherWith
+                            (slideOutHorizontally(tween(exitMs)) { width -> -width * direction / 4 } +
+                                fadeOut(tween(exitMs)))
                     },
                     label = "screen"
                 ) { current ->
@@ -417,10 +430,7 @@ class MainActivity : FragmentActivity() {
                         onAdd = { navigate(Screen.Add(null)) },
                         onToggleFavorite = viewModel::toggleFavorite,
                         onCopy = { entry -> copyEntry(entry) },
-                        onDelete = { entry ->
-                            viewModel.deleteEntry(entry.id)
-                            toast("Deleted ${entry.title}")
-                        },
+                        onDelete = { entry -> viewModel.deleteEntry(entry.id) },
                         initialQuery = vaultQuery,
                         bottomBar = bottomBar,
                         projectionEntries = projectionEntries,
@@ -432,6 +442,21 @@ class MainActivity : FragmentActivity() {
                         onStartSession = { scope, ttl, ids, target ->
                             val err = viewModel.startSession(scope, ttl, ids, target)
                             if (err != null) toast(err) else toast("Session started")
+                        },
+                        activeSessions = activeSessions,
+                        onInjectSession = { id ->
+                            val message = viewModel.injectSession(id)
+                            toast(message ?: "Session injected · clipboard clears in 5s")
+                        },
+                        onEndSession = { id ->
+                            viewModel.endSession(id)
+                            toast("Session ended")
+                        },
+                        onPeek = { entry -> navigate(Screen.Detail(entry.id, reveal = true)) },
+                        onEditEntry = { entry -> navigate(Screen.Edit(entry.id)) },
+                        onOpenConsole = { entry ->
+                            if (entry.generateUrl.isNotBlank()) handleOpen(entry.generateUrl)
+                            else navigate(Screen.Detail(entry.id))
                         }
                     )
 
@@ -471,6 +496,8 @@ class MainActivity : FragmentActivity() {
                                     reduceEffects = false,
                                     cornerScale = 1.5f,
                                     uiScale = 0.9f,
+                                    animationScale = 1f,
+                                    compactRows = false,
                                     font = "system"
                                 )
                             }
@@ -512,6 +539,12 @@ class MainActivity : FragmentActivity() {
                                 knownTags = settings.knownTags,
                                 allEntries = entries,
                                 existingExtras = remember(entry.id) { viewModel.extrasOf(entry) },
+                                existingPlainSecret = remember(entry.id, entry.secret) {
+                                    // Only non-secret types are prefilled; secret values stay
+                                    // masked and are kept untouched unless the user types a new one.
+                                    if (com.omnidex.app.domain.EntryType.from(entry.type).isSecret) ""
+                                    else viewModel.decrypt(entry.secret, entry.id)
+                                },
                                 onSave = { updated, secret, extras ->
                                     viewModel.saveEntry(updated, secret, extras)
                                     if (!goBack()) resetTo(Screen.Detail(updated.id), animateBack = true)
@@ -542,6 +575,7 @@ class MainActivity : FragmentActivity() {
                                 secretPlain = { viewModel.decrypt(entry.secret, entry.id) },
                                 onBack = { backTo(Screen.Vault) },
                                 onEdit = { navigate(Screen.Edit(entry.id)) },
+                                startRevealed = current.reveal,
                                 onCopy = { copyEntry(entry) },
                                 onToggleFavorite = { viewModel.toggleFavorite(entry.id) },
                                 onDelete = {
@@ -580,8 +614,10 @@ class MainActivity : FragmentActivity() {
                     }
 
                     Screen.Export -> {
-                        val vaultJson = remember { viewModel.exportAll() }
-                        ExportScreen(vaultJson = vaultJson, onBack = { backTo(Screen.Settings) })
+                        ExportScreen(
+                            vaultJson = { viewModel.exportAll() },
+                            onBack = { backTo(Screen.Settings) }
+                        )
                     }
 
                     Screen.Import -> ImportScreen(
@@ -689,6 +725,17 @@ class MainActivity : FragmentActivity() {
                 webUrl?.let { url ->
                     WebOverlay(url = url, onClose = { webUrl = null })
                 }
+
+                UndoBanner(
+                    title = deletedEntry?.entry?.title,
+                    onUndo = {
+                        if (viewModel.undoDelete()) toast("Restored")
+                    },
+                    onDismiss = { viewModel.dismissUndo() },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 96.dp)
+                )
                 }
             }
         }
@@ -763,6 +810,6 @@ sealed interface Screen {
     data class Composite(val entryId: Long) : Screen
     data object CanaryEvents : Screen
     data class Add(val brandId: String?) : Screen
-    data class Detail(val id: Long) : Screen
+    data class Detail(val id: Long, val reveal: Boolean = false) : Screen
     data class Edit(val id: Long) : Screen
 }

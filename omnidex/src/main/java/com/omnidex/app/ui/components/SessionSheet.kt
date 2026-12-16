@@ -41,6 +41,7 @@ import com.omnidex.app.domain.AppCatalog
 import com.omnidex.app.domain.VaultEntry
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
+import com.omnidex.app.ui.motion.tactileClickable
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,9 +54,15 @@ fun SessionSheet(
     val context = LocalContext.current
     val apps = remember { AppCatalog.installedApps(context) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val limits = OmniDexTheme.settings
+    val maxEntries = limits.sessionMaxEntries.coerceAtLeast(1)
+    val maxTtl = limits.sessionMaxTtlMinutes.coerceAtLeast(1)
+    val ttlChoices = remember(maxTtl) {
+        listOf(5, 15, 30, 60, 120, 1440).filter { it <= maxTtl }.ifEmpty { listOf(maxTtl) }
+    }
     
     var scopeLabel by remember { mutableStateOf("ci") }
-    var ttlMinutes by remember { mutableStateOf(30) }
+    var ttlMinutes by remember(maxTtl) { mutableStateOf(ttlChoices.lastOrNull()?.coerceAtMost(30) ?: maxTtl) }
     var selectedEntryIds by remember { mutableStateOf(setOf<Long>()) }
     var selectedTarget by remember { mutableStateOf<String?>(null) }
     
@@ -100,7 +107,7 @@ fun SessionSheet(
             Spacer(Modifier.height(8.dp))
             // Simple slider replacement with buttons
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(5, 15, 30, 60, 120, 1440).forEach { ttl ->
+                ttlChoices.forEach { ttl ->
                     TagPill(
                         text = if (ttl >= 60) "${ttl/60}h" else "${ttl}m",
                         selected = ttlMinutes == ttl,
@@ -108,9 +115,20 @@ fun SessionSheet(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Server limit: ${maxTtl / 60}h TTL · $maxEntries entries per session",
+                color = colors.textSecondary,
+                fontSize = 10.sp
+            )
+            Spacer(Modifier.height(8.dp))
             
-            Text("Select entries (${selectedEntryIds.size} max 10)", color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "Select entries (${selectedEntryIds.size}/$maxEntries)",
+                color = colors.textPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
             Spacer(Modifier.height(8.dp))
             LazyColumn(
                 modifier = Modifier.heightIn(max = 200.dp),
@@ -123,10 +141,10 @@ fun SessionSheet(
                             .fillMaxWidth()
                             .clip(rowShape(1f))
                             .background(if (isSelected) colors.accentSoft else colors.row)
-                            .clickable {
+                            .tactileClickable(pressedScale = 0.97f) {
                                 if (isSelected) {
                                     selectedEntryIds = selectedEntryIds - entry.id
-                                } else if (selectedEntryIds.size < 10) {
+                                } else if (selectedEntryIds.size < maxEntries) {
                                     selectedEntryIds = selectedEntryIds + entry.id
                                 }
                             }
