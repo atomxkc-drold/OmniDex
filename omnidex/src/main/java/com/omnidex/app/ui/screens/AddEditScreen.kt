@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,6 +68,8 @@ import com.omnidex.app.domain.AiCatalog
 import com.omnidex.app.domain.CustomLogos
 import com.omnidex.app.domain.EntryCategories
 import com.omnidex.app.domain.EntryType
+import com.omnidex.app.domain.VerificationReport
+import com.omnidex.app.domain.VerificationStatus
 import com.omnidex.app.domain.PermissionCatalog
 import com.omnidex.app.domain.PermissionGrant
 import com.omnidex.app.domain.ServiceProfiles
@@ -90,6 +93,7 @@ import com.omnidex.app.ui.components.SettingsRow
 import com.omnidex.app.ui.screens.TypePillRow
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.motion.shake
+import com.omnidex.app.security.CredentialVerifier
 import com.omnidex.app.ui.theme.FavoriteGold
 import com.omnidex.app.ui.theme.rowShape
 import java.text.SimpleDateFormat
@@ -107,7 +111,10 @@ fun AddEditScreen(
     allEntries: List<VaultEntry> = emptyList(),
     onSave: (VaultEntry, String?, Map<String, String>) -> Unit,
     onCancel: () -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    onVerify: suspend (VaultEntry, String, Map<String, String>) -> VerificationReport = { candidate, plain, extra ->
+        CredentialVerifier.verify(candidate, plain, extra, allowLive = false)
+    }
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
@@ -192,6 +199,9 @@ fun AddEditScreen(
     var showTags by remember { mutableStateOf(false) }
     var showPermissions by remember { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
+    var pendingEntry by remember { mutableStateOf<VaultEntry?>(null) }
+    var pendingSecret by remember { mutableStateOf<String?>(null) }
+    var pendingExtras by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var query by remember { mutableStateOf("") }
 
     // "Used by application": the pill doubles as a search box for installed apps.
@@ -199,18 +209,25 @@ fun AddEditScreen(
     var usedByOpen by remember(existing?.id) { mutableStateOf(false) }
     val appChoices = remember { AppCatalog.installedApps(context).map { AppChoice(it.packageName, it.label) } }
     val usedByChoices = remember(usedByQuery, appChoices) {
-        if (usedByQuery.isBlank()) appChoices.take(30)
-        else appChoices.filter { it.label.contains(usedByQuery, true) || it.packageName.contains(usedByQuery, true) }.take(30)
+        if (usedByQuery.isBlank()) appChoices
+        else appChoices.filter {
+            it.label.contains(usedByQuery, true) || it.packageName.contains(usedByQuery, true)
+        }
     }
 
     val brands = remember(query) { BrandCatalog.search(query).take(24) }
     val profile = remember(brandId, category) { ServiceProfiles.of(brandId, category) }
     val variants = profile.variants
     // Only offer the entry kinds this service actually issues.
-    val typeOptions = remember(brandId, category, existing?.type) {
-        val allowed = ServiceProfiles.typesFor(brandId, category)
-        val current = EntryType.from(existing?.type)
-        if (current in allowed) allowed else (allowed + current).distinct()
+    var showAllTypes by remember(brandId, category, variant) { mutableStateOf(false) }
+    val recommendedTypes = remember(brandId, category, variant, existing?.type) {
+        val allowed = ServiceProfiles.typesFor(brandId, category, variant)
+        val current = existing?.let { EntryType.from(it.type) }
+        if (current != null && current !in allowed) (allowed + current).distinct() else allowed
+    }
+    val typeOptions = if (showAllTypes) EntryType.editorOrder else recommendedTypes
+    LaunchedEffect(typeOptions) {
+        if (type !in typeOptions) type = typeOptions.firstOrNull() ?: type
     }
     val extraFields = remember(profile, variant) { profile.fieldsFor(variant) }
     val isNew = existing == null
@@ -250,11 +267,27 @@ fun AddEditScreen(
             }
 
             item {
-                TypePillRow(
-                    options = typeOptions,
-                    selected = type,
-                    onSelect = { type = it }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TypePillRow(
+                        options = typeOptions,
+                        selected = type,
+                        onSelect = { type = it }
+                    )
+                    run {
+                        val hiddenCount = EntryType.editorOrder.count { it !in recommendedTypes }
+                        TextButton(
+                            onClick = { showAllTypes = !showAllTypes },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                if (showAllTypes) "Show recommended types"
+                                else "Show all types${if (hiddenCount > 0) " (+$hiddenCount)" else ""}",
+                                color = colors.accent,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
             }
 
             if (type == EntryType.CONTEXT || type == EntryType.PROMPT || type == EntryType.SKILL || type == EntryType.COMMAND) {
@@ -374,7 +407,7 @@ fun AddEditScreen(
                                         if (category == EntryCategories.OTHER) category = brand.category
                                         val nextVariants = ServiceProfiles.of(brand.id, brand.category).variants
                                         variant = nextVariants.firstOrNull() ?: ""
-                                        val allowed = ServiceProfiles.typesFor(brand.id, brand.category)
+                                        val allowed = ServiceProfiles.typesFor(brand.id, brand.category, variant)
                                         if (type !in allowed) type = allowed.firstOrNull() ?: EntryType.API
                                         pickerOpen = false
                                     }
@@ -801,7 +834,9 @@ fun AddEditScreen(
                                 compositeTemplate = if (type == EntryType.COMPOSITE) compositeTemplate else "",
                                 compositeBindings = if (type == EntryType.COMPOSITE) compositeBindings else emptyMap()
                             )
-                            onSave(entry, secret.takeIf { it.isNotBlank() }, extras.filterValues { it.isNotBlank() })
+                            pendingEntry = entry
+                            pendingSecret = secret.takeIf { it.isNotBlank() }
+                            pendingExtras = extras.filterValues { it.isNotBlank() }
                         }
                     }
                 )
@@ -829,6 +864,54 @@ fun AddEditScreen(
                 }
             }
         }
+    }
+
+    pendingEntry?.let { candidate ->
+        VerifySaveDialog(
+            entry = candidate,
+            secret = pendingSecret.orEmpty(),
+            extras = pendingExtras,
+            onlineChecksEnabled = OmniDexTheme.settings.allowOnlineChecks,
+            onVerify = onVerify,
+            onSave = { status, note ->
+                // Only invalidate an existing green check when the checked
+                // material changed; a title-only edit keeps it.
+                val previous = existing
+                val credentialUnchanged = previous != null &&
+                    pendingSecret == null &&
+                    candidate.brandId == previous.brandId &&
+                    candidate.variant == previous.variant &&
+                    candidate.type == previous.type &&
+                    candidate.account == previous.account &&
+                    candidate.category == previous.category &&
+                    candidate.expiresAt == previous.expiresAt &&
+                    pendingExtras == existingExtras
+                val finalStatus = if (status == VerificationStatus.UNVERIFIED && credentialUnchanged) {
+                    previous?.verificationStatus ?: status.key
+                } else {
+                    status.key
+                }
+                val finalNote = if (status == VerificationStatus.UNVERIFIED && credentialUnchanged) {
+                    previous?.verificationNote.orEmpty()
+                } else note
+                val verifiedAt = when {
+                    finalStatus == VerificationStatus.UNVERIFIED.key -> 0L
+                    status == VerificationStatus.UNVERIFIED && credentialUnchanged -> previous?.verifiedAt ?: 0L
+                    else -> System.currentTimeMillis()
+                }
+                onSave(
+                    candidate.copy(
+                        verificationStatus = finalStatus,
+                        verifiedAt = verifiedAt,
+                        verificationNote = finalNote
+                    ),
+                    pendingSecret,
+                    pendingExtras
+                )
+                pendingEntry = null
+            },
+            onDismiss = { pendingEntry = null }
+        )
     }
 
     if (showTags) {

@@ -17,17 +17,25 @@ data class ServiceProfile(
     val variants: List<String> = emptyList(),
     val variantHints: Map<String, String> = emptyMap(),
     val fields: List<ExtraField> = emptyList(),
-    val fieldsByVariant: Map<String, List<ExtraField>> = emptyMap()
+    val fieldsByVariant: Map<String, List<ExtraField>> = emptyMap(),
+    /** Entry kinds this service actually issues. Empty falls back to category. */
+    val types: List<EntryType> = emptyList(),
+    /** Some variants change what is stored (a webhook URL is a link). */
+    val typesByVariant: Map<String, List<EntryType>> = emptyMap()
 ) {
     fun hintFor(variant: String): String? = variantHints[variant]
 
     fun fieldsFor(variant: String): List<ExtraField> =
         fields + (fieldsByVariant[variant] ?: emptyList())
+
+    fun typesFor(variant: String): List<EntryType> =
+        typesByVariant[variant] ?: types
 }
 
 object ServiceProfiles {
 
     private val github = ServiceProfile(
+        types = listOf(EntryType.TOKEN, EntryType.SECRET),
         variants = listOf("Fine-grained", "Classic", "OAuth app"),
         variantHints = mapOf(
             "Fine-grained" to "Scoped to one owner, per-permission, expires by default.",
@@ -48,6 +56,7 @@ object ServiceProfiles {
     )
 
     private val aws = ServiceProfile(
+        types = listOf(EntryType.API, EntryType.SECRET, EntryType.JSON),
         variants = listOf("IAM user", "Role / SSO", "Root"),
         variantHints = mapOf(
             "IAM user" to "Long-lived access key pair. Rotate regularly.",
@@ -63,6 +72,7 @@ object ServiceProfiles {
     )
 
     private val stripe = ServiceProfile(
+        types = listOf(EntryType.API, EntryType.SECRET),
         variants = listOf("Standard key", "Restricted key", "OAuth app"),
         variantHints = mapOf(
             "Standard key" to "Full account access. Live and test keys differ.",
@@ -82,6 +92,8 @@ object ServiceProfiles {
     )
 
     private val slack = ServiceProfile(
+        types = listOf(EntryType.TOKEN, EntryType.LINK, EntryType.SECRET),
+        typesByVariant = mapOf("Incoming webhook" to listOf(EntryType.LINK)),
         variants = listOf("Bot token", "User token", "App-level token", "Incoming webhook"),
         variantHints = mapOf(
             "Bot token" to "xoxb-… acts as your app inside a workspace.",
@@ -97,6 +109,8 @@ object ServiceProfiles {
     )
 
     private val discord = ServiceProfile(
+        types = listOf(EntryType.TOKEN, EntryType.LINK, EntryType.SECRET),
+        typesByVariant = mapOf("Webhook URL" to listOf(EntryType.LINK)),
         variants = listOf("Bot token", "Webhook URL", "OAuth2 client"),
         variantHints = mapOf(
             "Bot token" to "Bot user token from the Developer Portal.",
@@ -113,6 +127,7 @@ object ServiceProfiles {
     )
 
     private val spotify = ServiceProfile(
+        types = listOf(EntryType.API, EntryType.SECRET),
         variants = listOf("Client credentials", "Authorization code", "PKCE"),
         variantHints = mapOf(
             "Client credentials" to "App-only calls, no user data.",
@@ -129,6 +144,7 @@ object ServiceProfiles {
     )
 
     private val lastfm = ServiceProfile(
+        types = listOf(EntryType.API, EntryType.SECRET),
         fields = listOf(
             ExtraField("apiKey", "API key", "32-char key"),
             ExtraField("sharedSecret", "Shared secret", "••••", secret = true),
@@ -137,6 +153,7 @@ object ServiceProfiles {
     )
 
     private val openai = ServiceProfile(
+        types = listOf(EntryType.API),
         variants = listOf("Project key", "User key", "Service account"),
         variantHints = mapOf(
             "Project key" to "Scoped to one project; the recommended default.",
@@ -150,6 +167,7 @@ object ServiceProfiles {
     )
 
     private val anthropic = ServiceProfile(
+        types = listOf(EntryType.API),
         variants = listOf("API key", "Workspace key"),
         variantHints = mapOf(
             "API key" to "Console-issued key for the Messages API.",
@@ -159,6 +177,8 @@ object ServiceProfiles {
     )
 
     private val gemini = ServiceProfile(
+        types = listOf(EntryType.API, EntryType.JSON),
+        typesByVariant = mapOf("Vertex service account" to listOf(EntryType.JSON)),
         variants = listOf("AI Studio key", "Vertex service account"),
         variantHints = mapOf(
             "AI Studio key" to "Free-tier friendly key from Google AI Studio.",
@@ -168,6 +188,7 @@ object ServiceProfiles {
     )
 
     private val supabase = ServiceProfile(
+        types = listOf(EntryType.API, EntryType.TOKEN),
         variants = listOf("Anon key", "Service role", "Personal token"),
         variantHints = mapOf(
             "Anon key" to "Public, RLS-protected. Safe for clients.",
@@ -181,6 +202,8 @@ object ServiceProfiles {
     )
 
     private val firebase = ServiceProfile(
+        types = listOf(EntryType.JSON, EntryType.API, EntryType.SECRET),
+        typesByVariant = mapOf("Service account" to listOf(EntryType.JSON), "Web API key" to listOf(EntryType.API), "App Check" to listOf(EntryType.SECRET)),
         variants = listOf("Service account", "Web API key", "App Check"),
         variantHints = mapOf(
             "Service account" to "JSON credential for Admin SDK.",
@@ -195,6 +218,7 @@ object ServiceProfiles {
     )
 
     private val vercel = ServiceProfile(
+        types = listOf(EntryType.TOKEN),
         variants = listOf("Access token", "Integration"),
         variantHints = mapOf(
             "Access token" to "Personal token scoped to your teams.",
@@ -204,6 +228,7 @@ object ServiceProfiles {
     )
 
     private val cloudflare = ServiceProfile(
+        types = listOf(EntryType.TOKEN, EntryType.API),
         variants = listOf("API token", "Global API key"),
         variantHints = mapOf(
             "API token" to "Scoped token — preferred.",
@@ -216,6 +241,7 @@ object ServiceProfiles {
     )
 
     private val twilio = ServiceProfile(
+        types = listOf(EntryType.API, EntryType.TOKEN),
         variants = listOf("Account + auth token", "API key"),
         variantHints = mapOf(
             "Account + auth token" to "Full account access.",
@@ -281,6 +307,48 @@ object ServiceProfiles {
         "twilio" to twilio
     )
 
+    private val apiOnly = listOf(EntryType.API)
+    private val tokenOnly = listOf(EntryType.TOKEN)
+    private val apiSecret = listOf(EntryType.API, EntryType.SECRET)
+    private val tokenApi = listOf(EntryType.TOKEN, EntryType.API)
+    private val linkSecret = listOf(EntryType.LINK, EntryType.SECRET)
+
+    /** Extra curation for brands that do not have a full ServiceProfile. */
+    private val typesByBrand: Map<String, List<EntryType>> = mapOf(
+        "deepseek" to apiOnly, "xai" to apiOnly, "groq" to apiOnly,
+        "mistral" to apiOnly, "cohere" to apiOnly, "perplexity" to apiOnly,
+        "ollama" to apiOnly, "nvidia" to apiOnly, "openrouter" to apiOnly,
+        "together" to apiOnly, "stability" to apiOnly, "elevenlabs" to apiOnly,
+        "langchain" to apiOnly, "wandb" to apiOnly,
+        "huggingface" to tokenOnly, "replicate" to tokenOnly,
+        "applemusic" to apiSecret, "soundcloud" to apiSecret, "deezer" to apiSecret,
+        "tidal" to apiSecret, "discogs" to apiSecret, "genius" to apiSecret,
+        "musicbrainz" to tokenOnly, "audius" to apiOnly, "ytmusic" to apiOnly,
+        "bandcamp" to listOf(EntryType.LINK),
+        "gcp" to listOf(EntryType.JSON, EntryType.API),
+        "azure" to listOf(EntryType.SECRET, EntryType.JSON),
+        "netlify" to tokenOnly, "digitalocean" to tokenOnly, "railway" to tokenOnly,
+        "heroku" to apiOnly,
+        "gitlab" to tokenOnly, "bitbucket" to apiSecret, "npm" to tokenOnly,
+        "docker" to tokenOnly, "kubernetes" to tokenOnly, "terraform" to tokenOnly,
+        "ansible" to tokenOnly, "jenkins" to tokenOnly, "postman" to apiOnly,
+        "linear" to apiOnly, "sentry" to tokenOnly, "algolia" to apiOnly,
+        "cloudinary" to apiSecret, "n8n" to tokenApi, "zapier" to tokenOnly,
+        "mapbox" to tokenOnly, "mongodb" to linkSecret, "redis" to linkSecret,
+        "postgres" to linkSecret, "planetscale" to tokenOnly,
+        "datadog" to apiSecret, "grafana" to tokenOnly, "prometheus" to apiOnly,
+        "elastic" to apiSecret, "kafka" to apiSecret, "rabbitmq" to linkSecret,
+        "airtable" to tokenApi,
+        "paypal" to apiSecret, "coinbase" to apiSecret, "razorpay" to apiSecret,
+        "square" to apiSecret, "wise" to tokenApi,
+        "telegram" to tokenOnly, "resend" to apiOnly, "sendgrid" to apiOnly,
+        "whatsapp" to apiOnly, "zoom" to apiSecret,
+        "figma" to tokenOnly, "framer" to tokenApi,
+        "dropbox" to apiSecret, "gdrive" to apiSecret, "gsheets" to apiSecret,
+        "notion" to tokenOnly, "shopify" to tokenApi, "openstreetmap" to apiOnly,
+        "asana" to tokenApi, "trello" to tokenApi, "jira" to tokenApi
+    )
+
     fun of(brandId: String, category: String = EntryCategories.OTHER): ServiceProfile {
         byBrand[brandId]?.let { return it }
         defaultsByCategory[category]?.let { return it }
@@ -299,8 +367,21 @@ object ServiceProfiles {
      * A blank provider means the user has not picked one yet, so everything
      * stays available.
      */
-    fun typesFor(brandId: String, category: String = EntryCategories.OTHER): List<EntryType> {
-        if (brandId.isBlank()) return EntryType.editorOrder
+    /** The short, relevant set used when no provider is chosen yet. */
+    val commonTypes: List<EntryType> = listOf(
+        EntryType.TOKEN, EntryType.API, EntryType.SECRET,
+        EntryType.LINK, EntryType.NOTE
+    )
+
+    fun typesFor(
+        brandId: String,
+        category: String = EntryCategories.OTHER,
+        variant: String = ""
+    ): List<EntryType> {
+        if (brandId.isBlank()) return commonTypes
+        val tailored = byBrand[brandId]?.typesFor(variant).orEmpty()
+        if (tailored.isNotEmpty()) return tailored
+        typesByBrand[brandId]?.let { return it }
         return when (category) {
             EntryCategories.AI,
             EntryCategories.MUSIC,

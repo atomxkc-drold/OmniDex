@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.3.0 — Verification, wallpapers and honest settings
+
+### Added
+- **Pre-save verification**: choose Verify & save or Save without verifying.
+  Local checks cover provider format, JWT expiry, placeholder/hygiene, links,
+  JSON and metadata. Supported providers get a user-initiated, read-only HTTPS
+  check (OpenAI, Anthropic, GitHub, Stripe, Slack, Discord, Cloudflare, Vercel,
+  Gemini, Groq, DeepSeek, OpenRouter, Mistral, Cohere, Hugging Face, Supabase).
+- **Vault trust badges**: green check for fully verified, amber shield for a
+  manual override or partial check, red warning for a failed check. Entry detail
+  has Re-check and Override with a reason.
+- **Provider-aware entry types**: each tailored service (and variant) only shows
+  the kinds it actually issues; a “Show all types” expander covers edge cases.
+- **Wallpapers**: new light/dark default wallpapers plus a custom image picker,
+  a readability dim slider, and removal of the old gradient-background setting.
+- **Real fonts**: Inter, Manrope, Lora and JetBrains Mono are bundled, with a
+  preview picker instead of cycling.
+- **Colour saturation slider** under Palette style; Vibrant is punchier too.
+- “Allow online provider checks” switch in Security.
+
+### Changed / fixed
+- “Used by application” lists every installed app; it previously stopped at the
+  first 30 alphabetically (A–G).
+- Removed the Layout/source-view/touch-target switches and the dead language
+  preference. The in-app viewer, top action button, phone-width column and
+  tinted copy target are now the fixed behaviour.
+- A title-only edit keeps an existing verification; changing the secret,
+  provider, variant, type, account, category, expiry or extras clears it.
+- Sessions are wiped on lock; imports merge with id remapping.
+
+### Version
+- `versionCode 4`, `versionName 1.3.0`.
+
 ## 1.2.0 — Motion, live sessions and portable backups
 
 ### Added

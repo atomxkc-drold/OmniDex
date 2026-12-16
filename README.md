@@ -22,7 +22,11 @@ password.
 - **Screenshots**: `FLAG_SECURE` is on unless the user explicitly allows
   screenshots.
 - **Exports** use a separate passphrase with AES-256-GCM and
-  PBKDF2-HMAC-SHA256 (150,000 iterations).
+  PBKDF2-HMAC-SHA256 (150,000 iterations). The envelope carries decrypted
+  secrets only in memory so a backup restores on a fresh install.
+- **Provider checks** are user-initiated. OmniDex contacts only the credential's
+  own provider over HTTPS, times out after 8 seconds, does not follow redirects
+  and stores only pass/fail metadata.
 - **No sensitive logging**: audit events store entry titles and event names,
   never secret values.
 
@@ -40,6 +44,11 @@ observe the UI.
   inside the envelope, so they restore on a new install; imports merge.
 - App-wide motion: spring presses, sliding navigation capsule, staggered
   entrances, animated counters and a scrambling secret reveal.
+- Bundled Inter, Manrope, Lora and JetBrains Mono, a palette-saturation slider,
+  and light/dark default wallpapers plus a custom wallpaper picker.
+- Pre-save verification: local format/metadata checks and optional live provider
+  tests, with a green checkmark for fully verified entries, an amber shield for
+  manual overrides, and a red warning for failed checks.
 
 ### Security
 - Biometric / device-credential unlock with Keystore-wrapped master key.

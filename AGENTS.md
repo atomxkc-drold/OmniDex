@@ -30,7 +30,11 @@ The wrapper script may need `sh ./gradlew` on systems without `/usr/bin/env`.
 - **Never log secrets.** No vault contents, passwords, tokens or decrypted
   values in Logcat, crash reports or analytics.
 - **No network leaks.** Do not add analytics, telemetry, crash reporting or
-  third-party SDKs. The only network use is the optional in-app source viewer.
+  third-party SDKs. Network access is limited to two explicit user actions:
+  the optional in-app source viewer, and the pre-save provider check, which
+  calls only the credential's own provider over HTTPS after the user taps
+  Verify. Never send a secret anywhere else, never log it, and only run a check
+  after the user taps Verify.
 - **No plaintext at rest.** Secrets, extras and snapshots are encrypted with
   the master key. Generated composite artifacts are copied, never stored.
 - **No global decrypted secrets.** Clear decrypted values when they are no
@@ -45,7 +49,9 @@ Working and wired: vault CRUD + undo, biometric unlock, portable encrypted
 export/import (merge on import), sessions with a live dashboard, context
 projection, mesh, canaries + events, linting + health score, time-machine
 history/restore, per-entry access policies, synthetic composer, derived tokens,
-compact rows, app-wide motion with a speed setting.
+compact rows, app-wide motion with a speed setting, custom wallpapers, bundled
+fonts, palette saturation, and pre-save verification (local format rules plus
+optional live provider checks) with green/amber/red status in the vault.
 
 Intentionally absent: QR/NFC air-gapped transfer (the old placeholder was
 removed); cloud sync.

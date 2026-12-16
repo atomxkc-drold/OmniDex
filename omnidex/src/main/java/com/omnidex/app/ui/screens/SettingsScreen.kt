@@ -1,5 +1,7 @@
 package com.omnidex.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -65,11 +68,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.omnidex.app.R
 import com.omnidex.app.data.AppSettings
+import com.omnidex.app.data.WallpaperStore
 import com.omnidex.app.data.SwipeAction
 import com.omnidex.app.data.autoLockOptions
 import com.omnidex.app.domain.EntryType
@@ -91,6 +98,7 @@ import android.net.Uri
 import android.provider.Settings
 import com.omnidex.app.ui.theme.AppFont
 import com.omnidex.app.ui.theme.OmniDexTheme
+import com.omnidex.app.ui.theme.appFontFamily
 import com.omnidex.app.ui.theme.PaletteStyle
 
 private const val THEMES = "themes"
@@ -133,6 +141,7 @@ fun SettingsScreen(
     }
     val allOpen = listOf(THEMES, APPEARANCE, INTERACTION, SECURITY, INTELLIGENCE, DATA).all { expanded[it] == true }
     var showCanary by remember { mutableStateOf(false) }
+    var showFontPicker by remember { mutableStateOf(false) }
     var canaryLabel by remember { mutableStateOf("") }
     var canaryType by remember { mutableStateOf(EntryType.API) }
 
@@ -221,6 +230,14 @@ fun SettingsScreen(
                                 onSelect = { style -> onUpdate { it.copy(paletteStyle = style.key) } }
                             )
                         }
+                        SliderRow(
+                            title = "Color saturation",
+                            valueLabel = "${(settings.paletteSaturation * 100).toInt()}%",
+                            supporting = "Boosts accent and selection colour. Vibrant already starts punchier.",
+                            value = settings.paletteSaturation,
+                            range = 0.7f..1.8f,
+                            onChange = { value -> onUpdate { it.copy(paletteSaturation = value) } }
+                        )
 
                         SliderRow(
                             title = "Surface shading",
@@ -231,20 +248,11 @@ fun SettingsScreen(
                             onChange = { value -> onUpdate { it.copy(surfaceShading = value) } }
                         )
 
-                        SettingsRow(
-                            title = "Gradient background",
-                            supporting = "Tinted vertical wash behind every screen",
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.gradientBackground,
-                                    onCheckedChange = { value -> onUpdate { it.copy(gradientBackground = value) } }
-                                )
-                            }
-                        )
+                        WallpaperCard(settings, onUpdate)
 
                         SettingsRow(
                             title = "Progressive blur",
-                            supporting = "Frosted navigation bar and accent blooms",
+                            supporting = "Frosted navigation bar and translucent cards",
                             trailing = {
                                 ExpressiveSwitch(
                                     checked = settings.progressiveBlur,
@@ -266,7 +274,7 @@ fun SettingsScreen(
 
                         SettingsRow(
                             title = "Reduce visual effects",
-                            supporting = "Drops shadows, blur and background blooms",
+                            supporting = "Drops blur, shadows and motion accents",
                             trailing = {
                                 ExpressiveSwitch(
                                     checked = settings.reduceEffects,
@@ -316,11 +324,7 @@ fun SettingsScreen(
                                     fontSize = 12.sp
                                 )
                             },
-                            onClick = {
-                                val order = AppFont.entries
-                                val next = order[(order.indexOf(AppFont.from(settings.font)) + 1) % order.size]
-                                onUpdate { it.copy(font = next.key) }
-                            }
+                            onClick = { showFontPicker = true }
                         )
 
                         SliderRow(
@@ -341,44 +345,7 @@ fun SettingsScreen(
                             onChange = { value -> onUpdate { it.copy(cornerScale = value) } }
                         )
 
-                        SettingsRow(
-                            title = "Update buttons at top of app page",
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.buttonsAtTop,
-                                    onCheckedChange = { value -> onUpdate { it.copy(buttonsAtTop = value) } }
-                                )
-                            }
-                        )
-                        SettingsRow(
-                            title = "Always use phone layout",
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.alwaysPhoneLayout,
-                                    onCheckedChange = { value -> onUpdate { it.copy(alwaysPhoneLayout = value) } }
-                                )
-                            }
-                        )
-                        SettingsRow(
-                            title = "Show source webpage in app view",
-                            supporting = "Opens console links inside the app instead of the browser",
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.showSourceInApp,
-                                    onCheckedChange = { value -> onUpdate { it.copy(showSourceInApp = value) } }
-                                )
-                            }
-                        )
-                        SettingsRow(
-                            title = "Highlight less obvious touch targets",
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.highlightTargets,
-                                    onCheckedChange = { value -> onUpdate { it.copy(highlightTargets = value) } }
-                                )
-                            }
-                        )
-                        SettingsRow(
+                                                                                                                        SettingsRow(
                             title = "Compact vault rows",
                             supporting = "Denser list: smaller tiles and one line per entry",
                             trailing = {
@@ -513,6 +480,17 @@ fun SettingsScreen(
                                 ExpressiveSwitch(
                                     checked = settings.allowScreenshots,
                                     onCheckedChange = { value -> onUpdate { it.copy(allowScreenshots = value) } }
+                                )
+                            }
+                        )
+                        SettingsRow(
+                            title = "Allow online provider checks",
+                            supporting = "Only used when you tap Verify before saving; no automatic requests",
+                            help = "Sends the credential to its own provider over HTTPS to confirm it works. Nothing is logged or uploaded anywhere else.",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.allowOnlineChecks,
+                                    onCheckedChange = { value -> onUpdate { it.copy(allowOnlineChecks = value) } }
                                 )
                             }
                         )
@@ -764,6 +742,17 @@ fun SettingsScreen(
         }
     }
 
+    if (showFontPicker) {
+        FontPickerDialog(
+            selected = AppFont.from(settings.font),
+            onSelect = { font ->
+                onUpdate { it.copy(font = font.key) }
+                showFontPicker = false
+            },
+            onDismiss = { showFontPicker = false }
+        )
+    }
+
     if (showCanary) {
         AlertDialog(
             onDismissRequest = { showCanary = false },
@@ -802,6 +791,212 @@ fun SettingsScreen(
                 TextButton(onClick = { showCanary = false }) { Text("Cancel") }
             },
             containerColor = colors.rowStrong
+        )
+    }
+}
+
+@Composable
+private fun FontPickerDialog(
+    selected: AppFont,
+    onSelect: (AppFont) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = OmniDexTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose a font") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AppFont.entries.forEach { font ->
+                    val isSelected = font == selected
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (isSelected) colors.accentSoft else colors.rowInset)
+                            .clickable { onSelect(font) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            font.label,
+                            color = if (isSelected) colors.accent else colors.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "The quick brown fox · 0123",
+                            color = colors.textSecondary,
+                            fontSize = 15.sp,
+                            fontFamily = appFontFamily(font)
+                        )
+                        Text(font.detail, color = colors.textTertiary, fontSize = 10.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+        containerColor = colors.rowStrong
+    )
+}
+
+@Composable
+private fun WallpaperCard(
+    settings: AppSettings,
+    onUpdate: ((AppSettings) -> AppSettings) -> Unit
+) {
+    val colors = OmniDexTheme.colors
+    val context = LocalContext.current
+    val dark = colors.canvas.luminance() < 0.5f
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val revision = WallpaperStore.save(context, uri)
+            if (revision != null) {
+                onUpdate { it.copy(wallpaper = "custom", wallpaperRevision = revision) }
+            }
+        }
+    }
+    val customFile = remember(settings.wallpaper, settings.wallpaperRevision) {
+        if (WallpaperStore.exists(context)) WallpaperStore.file(context) else null
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(colors.row)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Text("Wallpaper", color = colors.textPrimary, fontSize = 16.sp)
+        Text(
+            "Defaults follow the light and dark theme. A custom image is copied into the app.",
+            color = colors.textSecondary,
+            fontSize = 12.sp,
+            lineHeight = 16.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            WallpaperThumb(
+                modifier = Modifier.weight(1f),
+                label = "Light",
+                selected = settings.wallpaper == "default" && !dark,
+                painter = painterResource(R.drawable.wallpaper_light),
+                onClick = { onUpdate { it.copy(wallpaper = "default") } }
+            )
+            WallpaperThumb(
+                modifier = Modifier.weight(1f),
+                label = "Dark",
+                selected = settings.wallpaper == "default" && dark,
+                painter = painterResource(R.drawable.wallpaper_dark),
+                onClick = { onUpdate { it.copy(wallpaper = "default") } }
+            )
+            WallpaperThumb(
+                modifier = Modifier.weight(1f),
+                label = "Custom",
+                selected = settings.wallpaper == "custom",
+                painter = null,
+                customFile = customFile,
+                onClick = {
+                    if (customFile != null) {
+                        onUpdate { it.copy(wallpaper = "custom") }
+                    } else {
+                        picker.launch("image/*")
+                    }
+                }
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.omnidex.app.ui.components.SecondaryButton(
+                label = "Choose image…",
+                onClick = { picker.launch("image/*") },
+                modifier = Modifier.weight(1f)
+            )
+            if (settings.wallpaper == "custom") {
+                TextButton(onClick = {
+                    WallpaperStore.clear(context)
+                    onUpdate { it.copy(wallpaper = "default", wallpaperRevision = 0L) }
+                }) { Text("Use default", color = colors.textSecondary, fontSize = 12.sp) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        SliderRow(
+            title = "Wallpaper dim",
+            valueLabel = "${(settings.wallpaperDim * 100).toInt()}%",
+            supporting = "Darkens the image so text and cards stay readable",
+            value = settings.wallpaperDim,
+            range = 0f..0.6f,
+            onChange = { value -> onUpdate { it.copy(wallpaperDim = value) } }
+        )
+    }
+}
+
+@Composable
+private fun WallpaperThumb(
+    label: String,
+    selected: Boolean,
+    painter: androidx.compose.ui.graphics.painter.Painter?,
+    customFile: java.io.File? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = OmniDexTheme.colors
+    Column(
+        modifier = modifier
+            .widthIn(min = 80.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .then(
+                if (selected) Modifier.border(2.dp, colors.accent, RoundedCornerShape(18.dp))
+                else Modifier.border(1.dp, colors.hairline, RoundedCornerShape(18.dp))
+            )
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        val shape = RoundedCornerShape(14.dp)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(74.dp)
+                .clip(shape)
+                .background(colors.rowInset),
+            contentAlignment = Alignment.Center
+        ) {
+            when {
+                customFile != null -> coil.compose.AsyncImage(
+                    model = coil.request.ImageRequest.Builder(LocalContext.current)
+                        .data(customFile)
+                        .memoryCacheKey("wallpaper-${customFile.lastModified()}")
+                        .build(),
+                    contentDescription = label,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(74.dp)
+                )
+                painter != null -> androidx.compose.foundation.Image(
+                    painter = painter,
+                    contentDescription = label,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(74.dp)
+                )
+                else -> Icon(
+                    Icons.Rounded.Palette,
+                    contentDescription = label,
+                    tint = colors.accent,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            label,
+            color = if (selected) colors.accent else colors.textSecondary,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
     }
 }

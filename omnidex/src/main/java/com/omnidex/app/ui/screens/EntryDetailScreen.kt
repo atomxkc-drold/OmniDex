@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -65,6 +68,8 @@ import com.omnidex.app.domain.Severity
 import com.omnidex.app.domain.ServiceProfiles
 import com.omnidex.app.domain.TypeFields
 import com.omnidex.app.domain.VaultEntry
+import com.omnidex.app.domain.VerificationReport
+import com.omnidex.app.domain.VerificationStatus
 import com.omnidex.app.ui.brand.BrandCatalog
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.BrandTile
@@ -75,6 +80,7 @@ import com.omnidex.app.ui.components.SettingsRow
 import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.screens.PermissionSummary
 import com.omnidex.app.ui.theme.FavoriteGold
+import com.omnidex.app.ui.theme.VerifiedGreen
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
 import com.omnidex.app.ui.motion.tactileClickable
@@ -107,7 +113,12 @@ fun EntryDetailScreen(
     onOpenComposite: () -> Unit = {},
     onDeriveToken: (String, String, Int, Int) -> String? = { _, _, _, _ -> null },
     onCopyDerived: (VaultEntry) -> Unit = {},
-    onRevokeDerived: (VaultEntry) -> Unit = {}
+    onRevokeDerived: (VaultEntry) -> Unit = {},
+    onRecheck: suspend () -> VerificationReport = {
+        VerificationReport(VerificationStatus.UNVERIFIED, emptyList(), false, false, "Not checked")
+    },
+    onPersistVerification: (VerificationReport) -> Unit = {},
+    onOverride: (String) -> Unit = {}
 ) {
     val colors = OmniDexTheme.colors
     val type = EntryType.from(entry.type)
@@ -123,6 +134,10 @@ fun EntryDetailScreen(
     var deriveDays by remember { mutableStateOf("") }
     var deriveUses by remember { mutableStateOf("") }
     var deriveError by remember { mutableStateOf<String?>(null) }
+    var rechecking by remember { mutableStateOf(false) }
+    var showOverride by remember { mutableStateOf(false) }
+    var overrideNote by remember { mutableStateOf("Manually approved") }
+    val verifyScope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun loadPlaintext() {
         plaintext = secretPlain()
@@ -287,6 +302,99 @@ fun EntryDetailScreen(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 6.dp)
                 )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            SectionTitle("Verification")
+            val vStatus = entry.verification
+            val vColor = when (vStatus) {
+                VerificationStatus.VERIFIED -> VerifiedGreen
+                VerificationStatus.FAILED -> colors.error
+                VerificationStatus.PARTIAL, VerificationStatus.OVERRIDDEN -> colors.warning
+                else -> colors.textSecondary
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                    .background(colors.row)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = when (vStatus) {
+                            VerificationStatus.VERIFIED -> Icons.Rounded.CheckCircle
+                            VerificationStatus.FAILED -> Icons.Rounded.ErrorOutline
+                            else -> Icons.Rounded.Security
+                        },
+                        contentDescription = null,
+                        tint = vColor,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when (vStatus) {
+                                VerificationStatus.VERIFIED -> "Verified"
+                                VerificationStatus.FAILED -> "Check failed"
+                                VerificationStatus.PARTIAL -> "Partially checked"
+                                VerificationStatus.OVERRIDDEN -> "Manually approved"
+                                VerificationStatus.UNVERIFIED -> "Not verified"
+                            },
+                            color = colors.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            if (entry.verifiedAt > 0L) "Checked ${relative(entry.verifiedAt)}" else "Run a check before relying on this value",
+                            color = colors.textSecondary,
+                            fontSize = 10.sp
+                        )
+                    }
+                    TagPill(vStatus.label, color = vColor.copy(alpha = 0.16f))
+                }
+                if (entry.verificationNote.isNotBlank()) {
+                    Text(entry.verificationNote, color = colors.textSecondary, fontSize = 11.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.accentSoft)
+                            .tactileClickable(pressedScale = 0.95f) {
+                                if (!rechecking) {
+                                    rechecking = true
+                                    verifyScope.launch {
+                                        runCatching { onRecheck() }
+                                            .onSuccess { onPersistVerification(it) }
+                                        rechecking = false
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (rechecking) "Checking…" else "Re-check",
+                            color = colors.accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (vStatus != VerificationStatus.VERIFIED) {
+                        TextButton(onClick = { showOverride = true }) {
+                            Text("Override", color = colors.warning, fontSize = 11.sp)
+                        }
+                    }
+                }
             }
 
             // Type-specific detail blocks
@@ -662,6 +770,39 @@ fun EntryDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { confirmRegenerate = false }) { Text("Cancel") }
+            },
+            containerColor = colors.rowStrong
+        )
+    }
+
+    if (showOverride) {
+        AlertDialog(
+            onDismissRequest = { showOverride = false },
+            title = { Text("Manually approve this entry?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Use this when the provider cannot be checked. The vault shows an amber shield, not a green check.",
+                        color = colors.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    ExpressiveTextField(
+                        value = overrideNote,
+                        onValueChange = { overrideNote = it },
+                        label = "Reason (optional)",
+                        singleLine = false,
+                        minHeight = 64
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onOverride(overrideNote.ifBlank { "Manually approved" })
+                    showOverride = false
+                }) { Text("Approve") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOverride = false }) { Text("Cancel") }
             },
             containerColor = colors.rowStrong
         )

@@ -151,7 +151,11 @@ data class VaultEntry(
     val policy: List<AccessPolicy> = emptyList(),
     // Synthetic Composer: template plus name -> entry id bindings.
     val compositeTemplate: String = "",
-    val compositeBindings: Map<String, String> = emptyMap()
+    val compositeBindings: Map<String, String> = emptyMap(),
+    // Pre-save verification outcome (format + optional provider check).
+    val verificationStatus: String = VerificationStatus.UNVERIFIED.key,
+    val verifiedAt: Long = 0L,
+    val verificationNote: String = ""
 ) {
     @kotlinx.serialization.Transient
     val typeValue: EntryType = EntryType.from(type)
@@ -164,6 +168,9 @@ data class VaultEntry(
 
     @kotlinx.serialization.Transient
     val isConsumed: Boolean get() = burnAfterRead && consumedAt != null
+
+    @kotlinx.serialization.Transient
+    val verification: VerificationStatus get() = VerificationStatus.from(verificationStatus)
 
     fun matches(query: String): Boolean {
         if (query.isBlank()) return true

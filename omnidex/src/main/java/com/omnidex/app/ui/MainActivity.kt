@@ -310,7 +310,8 @@ class MainActivity : FragmentActivity() {
         }
 
         fun handleOpen(url: String) {
-            if (settings.showSourceInApp) webUrl = url else onOpenExternal(url)
+            // Console/docs links always open inside the app viewer.
+            webUrl = url
         }
 
         BackHandler(enabled = webUrl != null || backStack.size > 1) {
@@ -489,8 +490,10 @@ class MainActivity : FragmentActivity() {
                                 it.copy(
                                     accent = com.omnidex.app.ui.theme.AccentPalette.BLUE.key,
                                     paletteStyle = com.omnidex.app.ui.theme.PaletteStyle.TONAL.key,
+                                    paletteSaturation = 1f,
                                     surfaceShading = 1.4f,
-                                    gradientBackground = true,
+                                    wallpaper = "default",
+                                    wallpaperDim = 0.18f,
                                     progressiveBlur = true,
                                     matchIconColors = true,
                                     reduceEffects = false,
@@ -524,9 +527,18 @@ class MainActivity : FragmentActivity() {
                         onSave = { entry, secret, extras ->
                             viewModel.saveEntry(entry, secret, extras)
                             resetTo(Screen.Vault, animateBack = true)
-                            toast("Saved to vault")
+                            toast(
+                                when (com.omnidex.app.domain.VerificationStatus.from(entry.verificationStatus)) {
+                                    com.omnidex.app.domain.VerificationStatus.VERIFIED -> "Saved · verified"
+                                    com.omnidex.app.domain.VerificationStatus.OVERRIDDEN -> "Saved · manually approved"
+                                    else -> "Saved to vault"
+                                }
+                            )
                         },
-                        onCancel = { backTo(Screen.Vault) }
+                        onCancel = { backTo(Screen.Vault) },
+                        onVerify = { candidate, secret, extras ->
+                            viewModel.verifyEntry(candidate, secret, extras)
+                        }
                     )
 
                     is Screen.Edit -> {
@@ -549,6 +561,9 @@ class MainActivity : FragmentActivity() {
                                     viewModel.saveEntry(updated, secret, extras)
                                     if (!goBack()) resetTo(Screen.Detail(updated.id), animateBack = true)
                                     toast("Changes saved")
+                                },
+                                onVerify = { candidate, secret, extras ->
+                                    viewModel.verifyEntry(candidate, secret, extras)
                                 },
                                 onCancel = { backTo(Screen.Detail(entry.id)) },
                                 onDelete = {
@@ -586,7 +601,12 @@ class MainActivity : FragmentActivity() {
                                 onRegenerate = {
                                     val fresh = com.omnidex.app.crypto.CryptoManager.generateToken()
                                     viewModel.saveEntry(
-                                        entry.copy(updatedAt = System.currentTimeMillis()),
+                                        entry.copy(
+                                            updatedAt = System.currentTimeMillis(),
+                                            verificationStatus = com.omnidex.app.domain.VerificationStatus.UNVERIFIED.key,
+                                            verifiedAt = 0L,
+                                            verificationNote = "Value regenerated"
+                                        ),
                                         fresh,
                                         null
                                     )
@@ -608,6 +628,16 @@ class MainActivity : FragmentActivity() {
                                 onRevokeDerived = { child ->
                                     viewModel.deleteEntry(child.id)
                                     toast("Derived token revoked")
+                                },
+                                onRecheck = {
+                                    viewModel.verifyEntry(entry, "", viewModel.extrasOf(entry))
+                                },
+                                onPersistVerification = { report ->
+                                    viewModel.applyVerification(entry.id, report)
+                                },
+                                onOverride = { note ->
+                                    viewModel.overrideVerification(entry.id, note)
+                                    toast("Marked as manually approved")
                                 }
                             )
                         }

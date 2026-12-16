@@ -45,6 +45,9 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
@@ -83,6 +86,7 @@ import com.omnidex.app.ui.components.SessionSheet
 import com.omnidex.app.ui.components.PrimaryButton
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.FavoriteGold
+import com.omnidex.app.ui.theme.VerifiedGreen
 import com.omnidex.app.ui.theme.rowShape
 import com.omnidex.app.ui.motion.tactileClickable
 import androidx.compose.animation.togetherWith
@@ -148,11 +152,7 @@ fun VaultScreen(
     val total = entries.size
     val settings = OmniDexTheme.settings
     val colors = OmniDexTheme.colors
-    val widthModifier = if (settings.alwaysPhoneLayout) {
-        Modifier.widthIn(max = 560.dp).fillMaxWidth()
-    } else {
-        Modifier.fillMaxWidth()
-    }
+    val widthModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
     val subtitle = when {
         total == 0 -> "Nothing saved yet"
         total == 1 -> "1 item · encrypted locally"
@@ -173,17 +173,15 @@ fun VaultScreen(
                 ScreenHeader(
                     title = "Vault",
                     subtitle = subtitle,
-                    trailing = if (settings.buttonsAtTop) {
-                        {
-                            RoundIconButton(
-                                icon = Icons.Rounded.Add,
-                                contentDescription = "New entry",
-                                onClick = onAdd,
-                                tint = colors.onAccent,
-                                background = colors.accent
-                            )
-                        }
-                    } else null
+                    trailing = {
+                        RoundIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = "New entry",
+                            onClick = onAdd,
+                            tint = colors.onAccent,
+                            background = colors.accent
+                        )
+                    }
                 )
             }
             item {
@@ -282,22 +280,7 @@ fun VaultScreen(
                 }
             }
         }
-        if (!settings.buttonsAtTop) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = 96.dp)
-            ) {
-                RoundIconButton(
-                    icon = Icons.Rounded.Add,
-                    contentDescription = "New entry",
-                    onClick = onAdd,
-                    tint = colors.onAccent,
-                    background = colors.accent,
-                    size = 56
-                )
-            }
-        }
+
         if (settings.contextProjectionEnabled) {
             Box(
                 modifier = Modifier
@@ -418,6 +401,37 @@ private fun EntryRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
+                    when (entry.verification) {
+                        com.omnidex.app.domain.VerificationStatus.VERIFIED -> {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = "Verified",
+                                tint = VerifiedGreen,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        com.omnidex.app.domain.VerificationStatus.OVERRIDDEN,
+                        com.omnidex.app.domain.VerificationStatus.PARTIAL -> {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Rounded.Security,
+                                contentDescription = "Manually approved or partially checked",
+                                tint = colors.warning,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        com.omnidex.app.domain.VerificationStatus.FAILED -> {
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Rounded.ErrorOutline,
+                                contentDescription = "Verification failed",
+                                tint = colors.error,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                        else -> Unit
+                    }
                     val visibleLintFlags = entry.lintFlags.filter {
                         "${entry.id}:${it.ruleId}" !in OmniDexTheme.settings.dismissedLintFlags
                     }
@@ -524,7 +538,7 @@ private fun EntryRow(
 @Composable
 private fun CopyButton(onClick: () -> Boolean, tint: androidx.compose.ui.graphics.Color) {
     val colors = OmniDexTheme.colors
-    val highlight = OmniDexTheme.settings.highlightTargets
+    val highlight = true
     var copied by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Box(

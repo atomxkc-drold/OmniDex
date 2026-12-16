@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -50,14 +52,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
-import com.omnidex.app.ui.motion.bloomOffset
-import com.omnidex.app.ui.motion.rememberBloomMotion
 import com.omnidex.app.ui.motion.tactileClickable
 import androidx.compose.ui.graphics.graphicsLayer
 
 /**
- * Canvas with the theme gradient plus two very soft accent blooms.
- * Blur is real RenderEffect blur on API 31+ and a no-op below that.
+ * Full-screen wallpaper layer. Defaults are the bundled light/dark gradients;
+ * a custom image is copied into app storage and dimmed with the theme canvas so
+ * translucent cards and text stay readable.
  */
 @Composable
 fun AppBackground(
@@ -66,57 +67,42 @@ fun AppBackground(
 ) {
     val colors = OmniDexTheme.colors
     val settings = OmniDexTheme.settings
-    val glow = if (settings.progressiveBlur) 1f else 0.5f
-    val ambient = settings.gradientBackground && !settings.reduceEffects
-    val (driftX, driftY, breathe) = rememberBloomMotion(ambient)
-    Box(
-        modifier = modifier
-            .background(
-                Brush.verticalGradient(listOf(colors.canvas, colors.canvasBottom))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val dark = colors.canvas.luminance() < 0.5f
+    val customFile = remember(settings.wallpaper, settings.wallpaperRevision) {
+        if (settings.wallpaper == "custom" && com.omnidex.app.data.WallpaperStore.exists(context)) {
+            com.omnidex.app.data.WallpaperStore.file(context)
+        } else null
+    }
+    Box(modifier = modifier) {
+        if (customFile != null) {
+            coil.compose.AsyncImage(
+                model = coil.request.ImageRequest.Builder(context)
+                    .data(customFile)
+                    .memoryCacheKey("wallpaper-${settings.wallpaperRevision}")
+                    .build(),
+                contentDescription = "Custom wallpaper",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
-    ) {
-        if (ambient) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 40.dp, end = 0.dp)
-                    .size(240.dp)
-                    .graphicsLayer {
-                        translationX = bloomOffset(driftX, 0f)
-                        translationY = bloomOffset(driftY, 0.28f)
-                        scaleX = breathe
-                        scaleY = breathe
-                    }
-                    .blur(if (settings.progressiveBlur) 90.dp else 0.dp)
-                    .background(colors.accent.copy(alpha = 0.22f * glow), CircleShape)
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .size(200.dp)
-                    .graphicsLayer {
-                        translationX = bloomOffset(driftY, 0.5f)
-                        translationY = bloomOffset(driftX, 0.75f)
-                        scaleX = breathe
-                        scaleY = breathe
-                    }
-                    .blur(if (settings.progressiveBlur) 100.dp else 0.dp)
-                    .background(colors.accent.copy(alpha = 0.14f * glow), CircleShape)
-            )
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(280.dp)
-                    .graphicsLayer {
-                        translationX = bloomOffset(driftX, 0.9f)
-                        translationY = bloomOffset(driftY, 0.35f)
-                        scaleX = breathe
-                        scaleY = breathe
-                    }
-                    .blur(if (settings.progressiveBlur) 120.dp else 0.dp)
-                    .background(colors.accent.copy(alpha = 0.07f * glow), CircleShape)
+        } else {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(
+                    if (dark) com.omnidex.app.R.drawable.wallpaper_dark
+                    else com.omnidex.app.R.drawable.wallpaper_light
+                ),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
         }
+        // Readability scrim: light walls need more, dark walls less.
+        val scrim = (settings.wallpaperDim + if (dark) 0f else 0.04f).coerceIn(0f, 0.65f)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(colors.canvas.copy(alpha = scrim))
+        )
         content()
     }
 }

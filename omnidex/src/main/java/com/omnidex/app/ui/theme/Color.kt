@@ -41,7 +41,7 @@ enum class PaletteStyle(
 ) {
     TONAL("tonal", "Tonal spot", 1.00f, 0f),
     NEUTRAL("neutral", "Neutral", 0.42f, 0f),
-    VIBRANT("vibrant", "Vibrant", 1.35f, 0f),
+    VIBRANT("vibrant", "Vibrant", 1.55f, 0f),
     EXPRESSIVE("expressive", "Expressive", 1.15f, 28f);
 
     companion object {
@@ -70,11 +70,12 @@ object Palette {
         style: PaletteStyle,
         dark: Boolean,
         pureBlack: Boolean = false,
-        dynamicSeed: Color? = null
+        dynamicSeed: Color? = null,
+        saturation: Float = 1f
     ): ColorScheme {
         val hue = (dynamicSeed?.let { hueOf(it) } ?: accent.hue) + style.hueShift
         val chroma = style.chroma * if (accent == AccentPalette.MONO) 0.5f else 1f
-        val sat = accent.saturation * chroma
+        val sat = (accent.saturation * chroma * saturation).coerceIn(0.02f, 1f)
         val neutralSat = (sat * 0.06f).coerceIn(0.004f, 0.05f)
 
         return if (!dark) {
@@ -196,7 +197,6 @@ data class AppColors(
         fun of(
             scheme: ColorScheme,
             shading: Float,
-            gradientBackground: Boolean,
             dark: Boolean
         ): AppColors {
             val canvas = scheme.background
@@ -207,11 +207,7 @@ data class AppColors(
             val rowStrong = lerp(row, if (dark) Color.White else Color.Black, if (dark) 0.06f else 0.05f)
             val rowInset = lerp(row, tint, 0.10f)
             val accent = scheme.primary
-            val canvasBottom = when {
-                gradientBackground && dark -> lerp(canvas, tint, 0.16f)
-                gradientBackground -> lerp(canvas, tint, 0.09f)
-                else -> canvas
-            }
+            val canvasBottom = canvas
             return AppColors(
                 canvas = canvas,
                 canvasBottom = canvasBottom,
@@ -249,3 +245,6 @@ object TypeColors {
 
 /** Bright gold used for favourite stars. */
 val FavoriteGold = Color(0xFFFFC02E)
+
+/** Green used for verified credentials and successful checks. */
+val VerifiedGreen = Color(0xFF22C55E)

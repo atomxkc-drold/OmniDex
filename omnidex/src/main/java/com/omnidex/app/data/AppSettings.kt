@@ -14,20 +14,18 @@ data class AppSettings(
     val pureBlack: Boolean = false,
     val accent: String = AccentPalette.BLUE.key,
     val paletteStyle: String = PaletteStyle.TONAL.key,
+    val paletteSaturation: Float = 1f,
     val surfaceShading: Float = 1.4f,
-    val gradientBackground: Boolean = true,
+    val wallpaper: String = "default",
+    val wallpaperDim: Float = 0.18f,
+    val wallpaperRevision: Long = 0L,
     val progressiveBlur: Boolean = true,
     val matchIconColors: Boolean = true,
     val reduceEffects: Boolean = false,
-    val language: String = "English",
     val font: String = "system",
     val uiScale: Float = 0.9f,
     val cornerScale: Float = 1.5f,
     val animationScale: Float = 1f,
-    val buttonsAtTop: Boolean = true,
-    val alwaysPhoneLayout: Boolean = true,
-    val showSourceInApp: Boolean = true,
-    val highlightTargets: Boolean = true,
     val tactile: Boolean = true,
     val rightSwipe: String = SwipeAction.COPY.key,
     val leftSwipe: String = SwipeAction.DELETE.key,
@@ -61,7 +59,9 @@ data class AppSettings(
     val composerEnabled: Boolean = true,
     // Canary Network
     val canaryEnabled: Boolean = true,
-    val canaryShowCount: Boolean = false
+    val canaryShowCount: Boolean = false,
+    // Explicit, user-initiated provider checks only; never automatic.
+    val allowOnlineChecks: Boolean = true
 ) {
     val isDarkPreferred: Boolean get() = themeMode == "dark"
 }

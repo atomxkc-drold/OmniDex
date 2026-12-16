@@ -20,12 +20,15 @@ import com.omnidex.app.domain.HistoryPoint
 import com.omnidex.app.domain.LintFlag
 import com.omnidex.app.domain.SessionToken
 import com.omnidex.app.domain.VaultEntry
+import com.omnidex.app.domain.VerificationReport
+import com.omnidex.app.domain.VerificationStatus
 import com.omnidex.app.security.AccessPolicyEngine
 import com.omnidex.app.security.AuditLogger
 import com.omnidex.app.security.CanaryLogger
 import com.omnidex.app.security.ComposerEngine
 import com.omnidex.app.security.ContextProjectionEngine
 import com.omnidex.app.security.CredentialLinter
+import com.omnidex.app.security.CredentialVerifier
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -203,6 +206,48 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------- entries
 
     private fun repo(): VaultRepository? = Session.repository
+
+    /** Runs the pre-save checks. Nothing is written until saveEntry is called. */
+    suspend fun verifyEntry(
+        candidate: VaultEntry,
+        typedSecret: String,
+        extras: Map<String, String>
+    ): VerificationReport {
+        val r = repo()
+        val plaintext = typedSecret.ifBlank {
+            val stored = if (candidate.id != 0L) r?.getById(candidate.id) else null
+            if (stored == null || stored.secret.isBlank()) "" else r?.decryptValue(stored.secret).orEmpty()
+        }
+        return CredentialVerifier.verify(
+            entry = candidate,
+            plaintext = plaintext,
+            extras = extras,
+            allowLive = settingsRepo.current.allowOnlineChecks
+        )
+    }
+
+    /** Stores a re-check result without touching the secret or updatedAt. */
+    fun applyVerification(id: Long, report: VerificationReport) {
+        repo()?.mutateQuiet(id) {
+            it.copy(
+                verificationStatus = report.status.key,
+                verifiedAt = System.currentTimeMillis(),
+                verificationNote = report.summary
+            )
+        }
+        AuditLogger.log(appContext, "verification_${report.status.key}", entryById(id)?.title.orEmpty())
+    }
+
+    fun overrideVerification(id: Long, note: String = "Manually approved") {
+        repo()?.mutateQuiet(id) {
+            it.copy(
+                verificationStatus = VerificationStatus.OVERRIDDEN.key,
+                verifiedAt = System.currentTimeMillis(),
+                verificationNote = note
+            )
+        }
+        AuditLogger.log(appContext, "verification_override", entryById(id)?.title.orEmpty())
+    }
 
     fun decrypt(value: String, entryId: Long? = null): String {
         if (entryId != null) {
@@ -671,6 +716,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val rolledBack = entry.copy(
             secret = historyPoint.secretBlob,
             extrasBlob = historyPoint.extrasBlob,
+            verificationStatus = VerificationStatus.UNVERIFIED.key,
+            verifiedAt = 0L,
+            verificationNote = "Restored from history",
             history = (listOf(HistoryPoint(
                 timestamp = System.currentTimeMillis(),
                 secretBlob = entry.secret,
