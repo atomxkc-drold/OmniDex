@@ -100,7 +100,7 @@ fun EntryDetailScreen(
     onCopy: () -> Boolean,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
-    onRegenerate: () -> Unit,
+    onOpenCreateKey: () -> Unit,
     onOpenUrl: (String) -> Unit,
     extras: Map<String, String> = emptyMap(),
     startRevealed: Boolean = false,
@@ -121,7 +121,6 @@ fun EntryDetailScreen(
     val brand = BrandCatalog.by(entry.brandId)
     var revealed by remember(entry.id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var confirmRegenerate by remember { mutableStateOf(false) }
     var plaintext by remember(entry.id, entry.secret) { mutableStateOf("") }
     var plaintextLoaded by remember(entry.id, entry.secret) { mutableStateOf(false) }
     var rechecking by remember { mutableStateOf(false) }
@@ -198,29 +197,28 @@ fun EntryDetailScreen(
 
             val canRegenerate = !entry.secretOptional && (
                 entry.typeValue == EntryType.TOKEN ||
-                    entry.typeValue == EntryType.API ||
-                    entry.typeValue == EntryType.SECRET
+                    entry.typeValue == EntryType.API
                 )
             if (canRegenerate) {
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color(0xFF1F1F22))
-                        .clickable { confirmRegenerate = true }
+                        .background(colors.rowInset)
+                        .tactileClickable(pressedScale = 0.95f, onClick = onOpenCreateKey)
                         .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Rounded.Refresh,
+                        Icons.Rounded.OpenInNew,
                         contentDescription = null,
-                        tint = Color(0xFFFF5252),
+                        tint = colors.accent,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "Regenerate",
-                        color = Color(0xFFFF5252),
+                        "Create new key",
+                        color = colors.accent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -232,14 +230,7 @@ fun EntryDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(rowShape(OmniDexTheme.settings.cornerScale))
-                    .background(
-                        lerp(
-                            colors.row,
-                            if (OmniDexTheme.settings.matchIconColors) (brand?.tint ?: colors.accent)
-                            else colors.accent,
-                            0.14f
-                        )
-                    )
+                    .background(colors.row)
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -684,6 +675,14 @@ fun EntryDetailScreen(
             MetaRow("Account", entry.account.ifBlank { "—" })
             Spacer(Modifier.height(8.dp))
             MetaRow("Used by", entry.usedBy.ifBlank { "Not set" })
+            if (entry.usedByWebsites.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                MetaRow("Website", entry.usedByWebsites)
+            }
+            if (entry.usedByDesktop.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                MetaRow("Desktop app", entry.usedByDesktop)
+            }
             Spacer(Modifier.height(8.dp))
             MetaRow("Environment", entry.environment.ifBlank { "Not set" })
             Spacer(Modifier.height(8.dp))
@@ -703,63 +702,6 @@ fun EntryDetailScreen(
             Spacer(Modifier.height(20.dp))
             PrimaryButton(label = "Edit entry", onClick = onEdit)
         }
-    }
-
-    if (confirmRegenerate) {
-        AlertDialog(
-            onDismissRequest = { confirmRegenerate = false },
-            title = { Text("Generate a new value?") },
-            text = {
-                Text(
-                    "This replaces the stored ${type.label.lowercase()} with a fresh random token. " +
-                        "The provider still holds the old one until you update it there."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmRegenerate = false
-                    onRegenerate()
-                    revealed = true
-                }) { Text("Regenerate") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmRegenerate = false }) { Text("Cancel") }
-            },
-            containerColor = colors.rowStrong
-        )
-    }
-
-    if (showOverride) {
-        AlertDialog(
-            onDismissRequest = { showOverride = false },
-            title = { Text("Manually approve this entry?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Use this when the provider cannot be checked. The vault shows an amber shield, not a green check.",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp
-                    )
-                    ExpressiveTextField(
-                        value = overrideNote,
-                        onValueChange = { overrideNote = it },
-                        label = "Reason (optional)",
-                        singleLine = false,
-                        minHeight = 64
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onOverride(overrideNote.ifBlank { "Manually approved" })
-                    showOverride = false
-                }) { Text("Approve") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showOverride = false }) { Text("Cancel") }
-            },
-            containerColor = colors.rowStrong
-        )
     }
 
     if (confirmDelete) {

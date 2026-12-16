@@ -113,6 +113,8 @@ data class VaultEntry(
     val account: String = "",
     val usedBy: String = "",
     val usedByApps: List<String> = emptyList(),
+    val usedByWebsites: String = "",
+    val usedByDesktop: String = "",
     val secret: String = "",
     /** True when the user explicitly said this entry has no key/token. */
     val secretOptional: Boolean = false,
@@ -179,6 +181,8 @@ data class VaultEntry(
             tags.any { it.lowercase().contains(q) } ||
             usedBy.lowercase().contains(q) ||
             usedByApps.any { it.lowercase().contains(q) } ||
+            usedByWebsites.lowercase().contains(q) ||
+            usedByDesktop.lowercase().contains(q) ||
             (contextKind?.lowercase()?.contains(q) == true) ||
             (projectScope?.lowercase()?.contains(q) == true) ||
             (fileNameHint?.lowercase()?.contains(q) == true)

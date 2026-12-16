@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.9.0 — One glass language, hue accents and honest key creation
+
+### Added
+- **Used by website** and **Used by desktop application** fields in the editor,
+  shown in entry detail and included in search.
+- “Create new key” opens the provider's create-key/console page. It appears only
+  for Token and API entries; the fake random-token generator is gone from both
+  the editor and detail page.
+
+### Changed
+- The whole app now uses the same neutral frosted-glass surfaces as the bottom
+  navigation and floating add button. Colour is applied only to text, labels,
+  icons and navigation marks.
+- Accent palette replaced with the supplied hues: saturated red, orange, yellow,
+  green and blue (plus mono/dynamic).
+- Saturation slider removed. Surfaces no longer pick up the accent tint, and the
+  “Match app page to icon colors” setting is gone.
+- Default surface/navigation transparency raised slightly for a glassier look.
+
+### Version
+- `versionCode 10`, `versionName 1.9.0`.
+
 ## 1.8.0 — Keyboard-safe auth, real icons and unmuted colour
 
 ### Added

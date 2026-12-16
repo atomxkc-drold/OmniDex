@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -63,7 +64,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.omnidex.app.crypto.CryptoManager
 import com.omnidex.app.domain.AccessPolicy
 import com.omnidex.app.domain.AccessPolicyType
 import com.omnidex.app.domain.AiCatalog
@@ -140,6 +140,8 @@ fun AddEditScreen(
     }
     var account by remember(existing?.id) { mutableStateOf(existing?.account ?: "") }
     var usedBy by remember(existing?.id) { mutableStateOf(existing?.usedBy ?: "") }
+    var usedByWebsites by remember(existing?.id) { mutableStateOf(existing?.usedByWebsites ?: "") }
+    var usedByDesktop by remember(existing?.id) { mutableStateOf(existing?.usedByDesktop ?: "") }
     var secret by remember(existing?.id) { mutableStateOf(existingPlainSecret) }
     var noSecret by remember(existing?.id) {
         mutableStateOf(existing?.secretOptional ?: (existing != null && existing.secret.isBlank()))
@@ -580,21 +582,26 @@ fun AddEditScreen(
                     monospace = true,
                     singleLine = false,
                     minHeight = 96,
-                    trailing = if (type == EntryType.TOKEN || type == EntryType.API || type == EntryType.SECRET) {
+                    trailing = if (type.isSecret) {
                         {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .clickable { secret = CryptoManager.generateToken() },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = "Generate random token",
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(17.dp)
-                                )
+                            val createUrl = generateUrl.ifBlank {
+                                BrandCatalog.by(brandId)?.consoleUrl.orEmpty()
+                            }
+                            if (createUrl.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onOpenUrl(createUrl) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.OpenInNew,
+                                        contentDescription = "Open the provider create page",
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
                             }
                         }
                     } else null
@@ -645,7 +652,7 @@ fun AddEditScreen(
                         usedByApps = if (pkg in usedByApps) usedByApps - pkg else usedByApps + pkg
                     },
                     expanded = usedByOpen,
-                    pillText = usedBy.ifBlank { "Used by application" },
+                    pillText = usedBy.ifBlank { "Used by Android app" },
                     onPillClick = { usedByOpen = !usedByOpen },
                     leading = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(18.dp)) },
                     trailing = {
@@ -656,6 +663,25 @@ fun AddEditScreen(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                )
+            }
+
+            item {
+                ExpressiveTextField(
+                    value = usedByWebsites,
+                    onValueChange = { usedByWebsites = it },
+                    label = "Used by website",
+                    placeholder = "https://app.example.com",
+                    keyboardType = KeyboardType.Uri
+                )
+            }
+
+            item {
+                ExpressiveTextField(
+                    value = usedByDesktop,
+                    onValueChange = { usedByDesktop = it },
+                    label = "Used by desktop application",
+                    placeholder = "VS Code, Postman, IntelliJ…"
                 )
             }
 
@@ -899,6 +925,8 @@ fun AddEditScreen(
                                 account = account.trim(),
                                 usedBy = usedBy.trim(),
                                 usedByApps = usedByApps,
+                                usedByWebsites = usedByWebsites.trim(),
+                                usedByDesktop = usedByDesktop.trim(),
                                 generateUrl = generateUrl.trim(),
                                 docsUrl = docsUrl.trim(),
                                 usage = usage.trim(),

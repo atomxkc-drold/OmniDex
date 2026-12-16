@@ -475,7 +475,7 @@ private fun EntryRow(
     val shape = rowShape(settings.cornerScale)
     val glass = settings.progressiveBlur && !settings.reduceEffects
     val compact = settings.compactRows
-    val brandTint = if (settings.matchIconColors) (brand?.tint ?: colors.accent) else colors.accent
+    val brandTint = colors.accent
     val canaryGlow = if (entry.isCanary) {
         com.omnidex.app.ui.motion.pulseAlpha(settings.reduceEffects, colors.error)
     } else colors.error
@@ -501,7 +501,7 @@ private fun EntryRow(
                 .fillMaxWidth()
                 .offset { IntOffset(offset.roundToInt(), 0) }
                 .clip(shape)
-                .background(lerp(if (glass) colors.glassRow else colors.row, brandTint, 0.12f))
+                .background(if (glass) colors.glassRow else colors.row)
                 .then(if (glass) Modifier.border(1.dp, colors.glassSheen, shape) else Modifier)
                 .pointerInput(entry.id, leftAction, rightAction) {
                     detectHorizontalDragGestures(

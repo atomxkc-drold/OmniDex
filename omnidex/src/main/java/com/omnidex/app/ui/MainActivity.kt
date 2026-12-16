@@ -543,14 +543,12 @@ class MainActivity : FragmentActivity() {
                             viewModel.updateSettings {
                                 it.copy(
                                     accent = com.omnidex.app.ui.theme.AccentPalette.BLUE.key,
-                                    paletteSaturation = 1.2f,
-                                    surfaceTransparency = 0.12f,
-                                    navTransparency = 0.20f,
+                                    surfaceTransparency = 0.22f,
+                                    navTransparency = 0.28f,
                                     confirmExit = true,
                                     wallpaper = "default",
                                     wallpaperDim = 0.18f,
                                     progressiveBlur = true,
-                                    matchIconColors = true,
                                     reduceEffects = false,
                                     cornerScale = 1.5f,
                                     uiScale = 0.9f,
@@ -657,19 +655,15 @@ class MainActivity : FragmentActivity() {
                                     backTo(Screen.Vault)
                                     toast("Deleted")
                                 },
-                                onRegenerate = {
-                                    val fresh = com.omnidex.app.crypto.CryptoManager.generateToken()
-                                    viewModel.saveEntry(
-                                        entry.copy(
-                                            updatedAt = System.currentTimeMillis(),
-                                            verificationStatus = com.omnidex.app.domain.VerificationStatus.UNVERIFIED.key,
-                                            verifiedAt = 0L,
-                                            verificationNote = "Value regenerated"
-                                        ),
-                                        fresh,
-                                        null
-                                    )
-                                    toast("New value generated · update it at the provider")
+                                onOpenCreateKey = {
+                                    val url = entry.generateUrl.ifBlank {
+                                        com.omnidex.app.ui.brand.BrandCatalog.by(entry.brandId)?.consoleUrl.orEmpty()
+                                    }
+                                    if (url.isBlank()) {
+                                        toast("No create-key page saved for this provider")
+                                    } else {
+                                        handleOpen(url)
+                                    }
                                 },
                                 extras = remember(entry.id) { viewModel.extrasOf(entry) },
                                 onOpenUrl = { handleOpen(it) },

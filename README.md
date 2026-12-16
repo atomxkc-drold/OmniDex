@@ -50,6 +50,8 @@ observe the UI.
   transparency controls.
 - “No provider” and “No key/token” entry modes for notes, bookmarks and
   provider-reference records.
+- “Used by website” and “Used by desktop application” fields alongside the
+  installed-Android-app picker.
 - Glass pages: Insights dashboard, Activity audit trail and a searchable
   provider directory. Adding lives in a circular floating glass button.
 - Provider guide pages explain what each service is, what credential it issues,

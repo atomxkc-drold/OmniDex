@@ -118,7 +118,7 @@ fun BottomPillNav(
                         .width(indicatorWidth)
                         .height(52.dp)
                         .clip(CircleShape)
-                        .background(colors.accentSoft)
+                        .background(colors.rowInset)
                 )
             }
             Row(

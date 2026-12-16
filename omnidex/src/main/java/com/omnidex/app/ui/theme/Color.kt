@@ -7,9 +7,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
 /**
- * Accent sources shown as swatches in Settings.
- * Hues are picked to match the reference expression: mono, blue, green,
- * orange, purple, red, plus the wallpaper-derived "dynamic" source.
+ * Accent hues from the supplied reference: red, orange, yellow, green and blue.
+ * They colour text and navigation marks; surfaces stay neutral frosted glass.
  */
 enum class AccentPalette(
     val key: String,
@@ -18,16 +17,16 @@ enum class AccentPalette(
     val saturation: Float,
     val swatch: Color
 ) {
-    MONO("mono", "Mono", 262f, 0.10f, Color(0xFFB9B2C6)),
-    BLUE("blue", "Blue", 214f, 0.58f, Color(0xFF1F5FA8)),
-    GREEN("green", "Green", 138f, 0.52f, Color(0xFF2E7D32)),
-    ORANGE("orange", "Orange", 35f, 0.95f, Color(0xFFFF9A00)),
-    PURPLE("purple", "Purple", 283f, 0.58f, Color(0xFF7B1FA2)),
-    RED("red", "Red", 5f, 0.72f, Color(0xFFE53935)),
-    DYNAMIC("dynamic", "Dynamic", 214f, 0.58f, Color(0xFF546E7A));
+    MONO("mono", "Mono", 262f, 0.12f, Color(0xFFB9B2C6)),
+    RED("red", "Red", 0f, 0.92f, Color(0xFFD93B3B)),
+    ORANGE("orange", "Orange", 31f, 0.95f, Color(0xFFF5A03C)),
+    YELLOW("yellow", "Yellow", 54f, 0.92f, Color(0xFFF2E33D)),
+    GREEN("green", "Green", 131f, 0.62f, Color(0xFF66D36E)),
+    BLUE("blue", "Blue", 232f, 0.68f, Color(0xFF3547C9)),
+    DYNAMIC("dynamic", "Dynamic", 232f, 0.68f, Color(0xFF546E7A));
 
     companion object {
-        val swatches = listOf(MONO, BLUE, GREEN, ORANGE, PURPLE, RED)
+        val swatches = listOf(RED, ORANGE, YELLOW, GREEN, BLUE)
         fun from(key: String?): AccentPalette = entries.firstOrNull { it.key == key } ?: BLUE
     }
 }
@@ -69,16 +68,14 @@ object Palette {
         style: PaletteStyle,
         dark: Boolean,
         pureBlack: Boolean = false,
-        dynamicSeed: Color? = null,
-        saturation: Float = 1f
+        dynamicSeed: Color? = null
     ): ColorScheme {
         val hue = (dynamicSeed?.let { hueOf(it) } ?: accent.hue) + style.hueShift
         // Push every accent to full saturation by default; the slider can still
         // lower it. Mono stays deliberately low-chroma.
-        val chroma = if (accent == AccentPalette.MONO) 0.5f else 2.0f
-        val sat = (accent.saturation * chroma * saturation).coerceIn(0.02f, 1f)
-        // Surfaces pick up visible colour instead of staying grey.
-        val neutralSat = (0.008f + 0.045f * saturation).coerceIn(0.008f, 0.14f)
+        val sat = accent.saturation.coerceIn(0.02f, 1f)
+        // Surfaces stay near-neutral; the accent belongs to text and nav marks.
+        val neutralSat = 0.018f
 
         return if (!dark) {
             val surface = tone(hue, neutralSat, 0.968f)
@@ -199,15 +196,14 @@ data class AppColors(
         fun of(
             scheme: ColorScheme,
             dark: Boolean,
-            surfaceTransparency: Float = 0f,
-            vividText: Float = 0f
+            surfaceTransparency: Float = 0f
         ): AppColors {
             val canvas = scheme.background
             val tint = scheme.surfaceTint
             val neutral = if (dark) Color(0xFF2A2733) else Color(0xFFD6CFDF)
             // Surface shading was fixed at 64%; the accent now does most of the tinting.
             val strength = 0.64f
-            val tintedNeutral = lerp(neutral, tint, if (dark) 0.42f else 0.30f)
+            val tintedNeutral = lerp(neutral, tint, if (dark) 0.10f else 0.08f)
             val rowBase = lerp(canvas, tintedNeutral, strength)
             val alpha = (1f - surfaceTransparency).coerceIn(0.35f, 1f)
             val row = rowBase.copy(alpha = alpha)
@@ -226,14 +222,14 @@ data class AppColors(
                 accent = accent,
                 onAccent = scheme.onPrimary,
                 accentSoft = lerp(rowBase, accent, 0.30f),
-                textPrimary = lerp(scheme.onSurface, accent, vividText.coerceIn(0f, 0.30f)),
-                textSecondary = lerp(scheme.onSurfaceVariant, accent, (vividText * 0.7f).coerceIn(0f, 0.22f)),
+                textPrimary = accent,
+                textSecondary = accent.copy(alpha = 0.72f),
                 trackOff = lerp(row, scheme.onSurfaceVariant, 0.22f),
                 knobOff = lerp(row, scheme.onSurfaceVariant, 0.45f),
-                glassTop = lerp(scheme.surface, accent, 0.10f).copy(alpha = (if (dark) 0.72f else 0.76f) * alpha),
-                glassBottom = lerp(scheme.surface, accent, 0.14f).copy(alpha = (if (dark) 0.58f else 0.62f) * alpha),
+                glassTop = scheme.surface.copy(alpha = (if (dark) 0.72f else 0.76f) * alpha),
+                glassBottom = scheme.surface.copy(alpha = (if (dark) 0.58f else 0.62f) * alpha),
                 glassBorder = scheme.onSurface.copy(alpha = if (dark) 0.16f else 0.12f),
-                glassRow = lerp(rowBase, accent, 0.12f).copy(alpha = (if (dark) 0.80f else 0.74f) * alpha),
+                glassRow = rowBase.copy(alpha = (if (dark) 0.80f else 0.74f) * alpha),
                 glassSheen = if (dark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.28f),
                 error = if (dark) Color(0xFFF87171) else Color(0xFFDC2626),
                 warning = if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)

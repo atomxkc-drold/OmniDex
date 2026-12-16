@@ -224,14 +224,6 @@ fun SettingsScreen(
                         }
 
                         SliderRow(
-                            title = "Color saturation",
-                            valueLabel = "${(settings.paletteSaturation * 100).toInt()}%",
-                            supporting = "Push accents to full saturation on light or dark. Lower it if it is too loud.",
-                            value = settings.paletteSaturation,
-                            range = 0.5f..2.5f,
-                            onChange = { value -> onUpdate { it.copy(paletteSaturation = value) } }
-                        )
-                        SliderRow(
                             title = "Surface transparency",
                             valueLabel = "${(settings.surfaceTransparency * 100).toInt()}%",
                             supporting = "Makes cards and rows reveal the wallpaper underneath.",
@@ -257,17 +249,6 @@ fun SettingsScreen(
                                 ExpressiveSwitch(
                                     checked = settings.progressiveBlur,
                                     onCheckedChange = { value -> onUpdate { it.copy(progressiveBlur = value) } }
-                                )
-                            }
-                        )
-
-                        SettingsRow(
-                            title = "Match app page to icon colors",
-                            supporting = "Tints vault rows with the current accent",
-                            trailing = {
-                                ExpressiveSwitch(
-                                    checked = settings.matchIconColors,
-                                    onCheckedChange = { value -> onUpdate { it.copy(matchIconColors = value) } }
                                 )
                             }
                         )
