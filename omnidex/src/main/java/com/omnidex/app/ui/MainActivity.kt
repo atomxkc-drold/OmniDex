@@ -543,7 +543,7 @@ class MainActivity : FragmentActivity() {
                             viewModel.updateSettings {
                                 it.copy(
                                     accent = com.omnidex.app.ui.theme.AccentPalette.BLUE.key,
-                                    paletteSaturation = 1f,
+                                    paletteSaturation = 1.2f,
                                     surfaceTransparency = 0.12f,
                                     navTransparency = 0.20f,
                                     confirmExit = true,

@@ -63,7 +63,7 @@ fun OmniDexTheme(
             saturation = settings.paletteSaturation
         )
     }
-    val vividText = (((settings.paletteSaturation - 1f) / 1.5f).coerceIn(0f, 1f)) * 0.30f
+    val vividText = (0.10f + ((settings.paletteSaturation - 0.5f) / 2f).coerceIn(0f, 1f) * 0.40f)
     val colors = remember(scheme, dark, settings.surfaceTransparency, vividText) {
         AppColors.of(scheme, dark, settings.surfaceTransparency, vividText)
     }

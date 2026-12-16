@@ -70,6 +70,22 @@ fun BrandTile(
         return
     }
 
+    val installedPackage = remember(brandId) {
+        com.omnidex.app.ui.brand.BrandPackages.installedPackage(context, brandId)
+    }
+    if (installedPackage != null) {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(shape)
+                .background(OmniDexTheme.colors.rowStrong),
+            contentAlignment = Alignment.Center
+        ) {
+            AppIcon(installedPackage, size = size)
+        }
+        return
+    }
+
     val brand = BrandCatalog.by(brandId)
     val plate = when {
         brand != null -> if (tinted) brand.tint else brand.tint.copy(alpha = 0.18f)

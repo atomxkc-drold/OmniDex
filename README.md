@@ -44,7 +44,8 @@ observe the UI.
   inside the envelope, so they restore on a new install; imports merge.
 - App-wide motion: spring presses, sliding navigation capsule, staggered
   entrances, animated counters and a scrambling secret reveal.
-- Bundled Inter, Manrope, Lora and JetBrains Mono, a 50–250% saturation slider,
+- Bundled Inter, Manrope, Lora and JetBrains Mono, an unmuted 50–250%
+  saturation slider with accent-tinted text,
   light/dark default wallpapers plus a custom picker, and surface/navigation
   transparency controls.
 - “No provider” and “No key/token” entry modes for notes, bookmarks and
@@ -54,8 +55,9 @@ observe the UI.
 - Provider guide pages explain what each service is, what credential it issues,
   how to get it, and link to the official console and docs. A “How to” button on
   the editor opens the same guide without losing form state.
-- `{OmniDEX}` brand wordmark, upper-right Settings, and a draggable 66 dp add
-  button whose action menu follows it around the screen.
+- `{OmniDEX}` brand wordmark on the vault and unlock screens, real launcher
+  icons where an app is installed, upper-right Settings, and a draggable 66 dp
+  add button whose action menu follows it around the screen.
 - Pre-save verification: local format/metadata checks and optional live provider
   tests, with a green checkmark for fully verified entries, an amber shield for
   manual overrides, and a red warning for failed checks.

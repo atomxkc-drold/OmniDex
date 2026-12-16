@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.8.0 — Keyboard-safe auth, real icons and unmuted colour
+
+### Added
+- `{OmniDEX}` wordmark above the key/orbit on the setup and unlock screens.
+- Real launcher icons on the homepage: the wordmark uses the app's own icon, and
+  entries for installed consumer apps (Spotify, Slack, Discord, GitHub, Notion,
+  Figma, Telegram, PayPal, etc.) use the actual app icon instead of a glyph.
+- Focused text fields scroll above the keyboard automatically; auth and editor
+  screens add IME padding.
+
+### Fixed
+- Saturation was being softened by the tone curve and clamped to a muted result.
+  The damping is gone; accents reach full saturation, surfaces pick up visible
+  colour, and text is accent-tinted. The slider now runs 50–250% and changes the
+  whole UI, not just a hidden accent value.
+
+### Version
+- `versionCode 9`, `versionName 1.8.0`.
+
 ## 1.7.0 — Remove the fake scoped-token feature
 
 ### Removed

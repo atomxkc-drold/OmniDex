@@ -40,16 +40,22 @@ fun OmniDexWordmark(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(colors.accent),
             contentAlignment = Alignment.Center
         ) {
+            // Real launcher icon; the bundled foreground is only a fallback
+            // if the package manager cannot resolve it.
             Image(
                 painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = "OmniDEX app icon",
+                contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(34.dp)
+            )
+            AppIcon(
+                packageName = androidx.compose.ui.platform.LocalContext.current.packageName,
+                size = 40.dp
             )
         }
         Spacer(Modifier.width(10.dp))

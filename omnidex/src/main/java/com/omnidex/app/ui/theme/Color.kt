@@ -57,9 +57,8 @@ private fun tone(hue: Float, saturation: Float, lightness: Float): Color {
     val h = ((hue % 360f) + 360f) % 360f
     val s = saturation.coerceIn(0f, 1f)
     val l = lightness.coerceIn(0f, 1f)
-    // Slightly damp mid-tone saturation so large surfaces stay calm.
-    val softened = s * (0.72f + 0.28f * (1f - kotlin.math.abs(l - 0.5f) * 2f))
-    return Color.hsl(h, softened, l)
+    // No damping: the saturation slider is in charge, not the tone curve.
+    return Color.hsl(h, s, l)
 }
 
 /** Main colour scheme builder. */
@@ -74,9 +73,12 @@ object Palette {
         saturation: Float = 1f
     ): ColorScheme {
         val hue = (dynamicSeed?.let { hueOf(it) } ?: accent.hue) + style.hueShift
-        val chroma = style.chroma * if (accent == AccentPalette.MONO) 0.5f else 1f
+        // Push every accent to full saturation by default; the slider can still
+        // lower it. Mono stays deliberately low-chroma.
+        val chroma = if (accent == AccentPalette.MONO) 0.5f else 2.0f
         val sat = (accent.saturation * chroma * saturation).coerceIn(0.02f, 1f)
-        val neutralSat = (sat * 0.06f).coerceIn(0.004f, 0.05f)
+        // Surfaces pick up visible colour instead of staying grey.
+        val neutralSat = (0.008f + 0.045f * saturation).coerceIn(0.008f, 0.14f)
 
         return if (!dark) {
             val surface = tone(hue, neutralSat, 0.968f)

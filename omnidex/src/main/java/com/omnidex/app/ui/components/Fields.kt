@@ -1,6 +1,10 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.omnidex.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -26,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +74,13 @@ fun ExpressiveTextField(
     var revealed by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(focused) {
+        if (focused) {
+            kotlinx.coroutines.delay(180)
+            runCatching { bringIntoView.bringIntoView() }
+        }
+    }
     val shape = rowShape(OmniDexTheme.settings.cornerScale)
     val fieldBackground by androidx.compose.animation.animateColorAsState(
         targetValue = androidx.compose.ui.graphics.lerp(
@@ -97,6 +109,7 @@ fun ExpressiveTextField(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .bringIntoViewRequester(bringIntoView)
                 .clip(shape)
                 .background(fieldBackground)
                 .padding(horizontal = 16.dp, vertical = 12.dp)

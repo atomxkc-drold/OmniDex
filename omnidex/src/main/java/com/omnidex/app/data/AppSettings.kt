@@ -12,7 +12,7 @@ data class AppSettings(
     val themeMode: String = "system",
     val pureBlack: Boolean = false,
     val accent: String = AccentPalette.BLUE.key,
-    val paletteSaturation: Float = 1f,
+    val paletteSaturation: Float = 1.2f,
     val surfaceTransparency: Float = 0.12f,
     val navTransparency: Float = 0.20f,
     val wallpaper: String = "default",

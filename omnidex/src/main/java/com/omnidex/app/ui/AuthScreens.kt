@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.ErrorLine
 import com.omnidex.app.ui.components.ExpressiveTextField
+import com.omnidex.app.ui.components.OmniDexWordmark
 import com.omnidex.app.ui.components.PrimaryButton
 import com.omnidex.app.ui.components.SecondaryButton
 import com.omnidex.app.ui.motion.breathing
@@ -62,12 +64,14 @@ private fun AuthShell(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .statusBarsPadding()
                 .padding(horizontal = 24.dp, vertical = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            OmniDexWordmark(modifier = Modifier.padding(bottom = 18.dp))
             VaultGlyph()
             Spacer(Modifier.height(22.dp))
             Text(
