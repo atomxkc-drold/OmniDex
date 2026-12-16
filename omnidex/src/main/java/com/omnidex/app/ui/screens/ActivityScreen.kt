@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ImportExport
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
@@ -46,6 +47,7 @@ import com.omnidex.app.security.AuditLogger
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.ChipRow
 import com.omnidex.app.ui.components.EmptyState
+import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.ScreenHeader
 import com.omnidex.app.ui.motion.StaggeredAppear
 import com.omnidex.app.ui.theme.OmniDexTheme
@@ -56,7 +58,10 @@ private data class AuditRow(val time: String, val action: String, val detail: St
 
 /** Plain-language audit trail for everything the vault recorded locally. */
 @Composable
-fun ActivityScreen(bottomBar: @Composable () -> Unit) {
+fun ActivityScreen(
+    onOpenSettings: () -> Unit = {},
+    bottomBar: @Composable () -> Unit
+) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
     val all = remember {
@@ -95,8 +100,16 @@ fun ActivityScreen(bottomBar: @Composable () -> Unit) {
             ) {
                 item {
                     ScreenHeader(
-                        title = "Activity",
-                        subtitle = if (all.isEmpty()) "Nothing recorded yet" else "${all.size} local events"
+                        title = "History",
+                        subtitle = if (all.isEmpty()) "Nothing recorded yet" else "${all.size} local events",
+                        trailing = {
+                            RoundIconButton(
+                                icon = Icons.Rounded.Settings,
+                                contentDescription = "Settings",
+                                onClick = onOpenSettings,
+                                tint = colors.textSecondary
+                            )
+                        }
                     )
                 }
                 item {

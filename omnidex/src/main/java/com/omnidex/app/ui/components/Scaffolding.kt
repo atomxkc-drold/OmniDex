@@ -111,14 +111,16 @@ fun BottomPillNav(
                 ),
                 label = "nav-indicator-w"
             )
-            Box(
-                Modifier
-                    .offset(x = indicatorX)
-                    .width(indicatorWidth)
-                    .height(52.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentSoft)
-            )
+            if (selectedIndex >= 0) {
+                Box(
+                    Modifier
+                        .offset(x = indicatorX)
+                        .width(indicatorWidth)
+                        .height(52.dp)
+                        .clip(CircleShape)
+                        .background(colors.accentSoft)
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(gap),
@@ -128,7 +130,7 @@ fun BottomPillNav(
                     val selected = item.key == selectedKey && !item.isAction
                     Row(
                         modifier = Modifier
-                            .weight(1f)
+                            .width(itemWidth)
                             .height(52.dp)
                             .clip(CircleShape)
                             .tactileClickable(
@@ -188,6 +190,7 @@ fun ScreenHeader(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val colors = OmniDexTheme.colors
@@ -206,6 +209,10 @@ fun ScreenHeader(
             .padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(4.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,

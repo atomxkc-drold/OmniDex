@@ -480,7 +480,8 @@ class MainActivity : FragmentActivity() {
                             else navigate(Screen.Detail(entry.id))
                         },
                         onAddType = { type -> navigate(Screen.Add(null, type.key)) },
-                        onSearchProviders = { navigate(Screen.Providers) }
+                        onSearchProviders = { navigate(Screen.Providers) },
+                        onOpenSettings = { navigate(Screen.Settings) }
                     )
 
                     Screen.Insights -> InsightsScreen(
@@ -488,10 +489,14 @@ class MainActivity : FragmentActivity() {
                         onOpenEntry = { navigate(Screen.Detail(it)) },
                         onOpenHealth = { navigate(Screen.Health) },
                         onOpenMesh = { navigate(Screen.Mesh) },
+                        onOpenSettings = { navigate(Screen.Settings) },
                         bottomBar = bottomBar
                     )
 
-                    Screen.Activity -> ActivityScreen(bottomBar = bottomBar)
+                    Screen.Activity -> ActivityScreen(
+                        onOpenSettings = { navigate(Screen.Settings) },
+                        bottomBar = bottomBar
+                    )
 
                     Screen.Providers -> ProviderSearchScreen(
                         onBack = { backTo(Screen.Vault) },
@@ -511,6 +516,7 @@ class MainActivity : FragmentActivity() {
                     Screen.Categories -> CategoriesScreen(
                         entries = entries,
                         onSearchProviders = { navigate(Screen.Providers) },
+                        onOpenSettings = { navigate(Screen.Settings) },
                         onOpenCategory = { category ->
                             vaultQuery = category
                             resetTo(Screen.Vault, animateBack = true)
@@ -565,7 +571,8 @@ class MainActivity : FragmentActivity() {
                             val created = viewModel.createCanary(type, label)
                             if (created == null) toast("Canary tripwires are disabled") else toast("Canary created")
                         },
-                        bottomBar = bottomBar
+                        bottomBar = bottomBar,
+                        onBack = { backTo(Screen.Vault) }
                     )
 
                     is Screen.Add -> AddEditScreen(
@@ -586,6 +593,7 @@ class MainActivity : FragmentActivity() {
                             )
                         },
                         onCancel = { backTo(Screen.Vault) },
+                        onOpenUrl = { handleOpen(it) },
                         onVerify = { candidate, secret, extras ->
                             viewModel.verifyEntry(candidate, secret, extras)
                         }
@@ -612,6 +620,7 @@ class MainActivity : FragmentActivity() {
                                     if (!goBack()) resetTo(Screen.Detail(updated.id), animateBack = true)
                                     toast("Changes saved")
                                 },
+                                onOpenUrl = { handleOpen(it) },
                                 onVerify = { candidate, secret, extras ->
                                     viewModel.verifyEntry(candidate, secret, extras)
                                 },
@@ -892,8 +901,7 @@ class MainActivity : FragmentActivity() {
         NavItem("vault", "Vault", Icons.Rounded.GridView),
         NavItem("categories", "Groups", Icons.Rounded.Widgets),
         NavItem("insights", "Insights", Icons.Rounded.Insights),
-        NavItem("activity", "Activity", Icons.Rounded.History),
-        NavItem("settings", "Settings", Icons.Rounded.Settings)
+        NavItem("activity", "History", Icons.Rounded.History)
     )
 }
 

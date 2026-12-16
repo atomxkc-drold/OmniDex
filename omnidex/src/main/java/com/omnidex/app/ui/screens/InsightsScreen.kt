@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import com.omnidex.app.ui.motion.CapsuleGauge
 import com.omnidex.app.ui.components.EmptyState
 import com.omnidex.app.ui.components.GlassSurface
 import com.omnidex.app.ui.components.ScreenHeader
+import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.SettingsRow
 import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.motion.AnimatedCount
@@ -58,6 +60,7 @@ fun InsightsScreen(
     onOpenEntry: (Long) -> Unit,
     onOpenHealth: () -> Unit,
     onOpenMesh: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     bottomBar: @Composable () -> Unit
 ) {
     val colors = OmniDexTheme.colors
@@ -93,7 +96,15 @@ fun InsightsScreen(
                 item {
                     ScreenHeader(
                         title = "Insights",
-                        subtitle = if (total == 0) "Nothing to measure yet" else "$total items · $verified fully verified"
+                        subtitle = if (total == 0) "Nothing to measure yet" else "$total items · $verified fully verified",
+                        trailing = {
+                            RoundIconButton(
+                                icon = Icons.Rounded.Settings,
+                                contentDescription = "Settings",
+                                onClick = onOpenSettings,
+                                tint = colors.textSecondary
+                            )
+                        }
                     )
                 }
                 if (total == 0) {

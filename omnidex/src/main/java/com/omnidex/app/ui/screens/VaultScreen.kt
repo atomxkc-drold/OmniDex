@@ -13,6 +13,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -76,7 +78,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.data.SwipeAction
@@ -91,7 +96,7 @@ import com.omnidex.app.ui.components.EmptyState
 import com.omnidex.app.ui.components.GlassSurface
 import com.omnidex.app.ui.components.SearchPill
 import com.omnidex.app.ui.components.RoundIconButton
-import com.omnidex.app.ui.components.ScreenHeader
+import com.omnidex.app.ui.components.OmniDexWordmark
 import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.components.ProjectionBar
 import com.omnidex.app.ui.components.SessionSheet
@@ -136,12 +141,34 @@ fun VaultScreen(
     onEditEntry: (VaultEntry) -> Unit = {},
     onOpenConsole: (VaultEntry) -> Unit = {},
     onAddType: (EntryType) -> Unit = { onAdd() },
-    onSearchProviders: () -> Unit = {}
+    onSearchProviders: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var filter by remember { mutableStateOf(FILTER_ALL) }
     var addOpen by remember { mutableStateOf(false) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    var fabPos by remember { mutableStateOf<Offset?>(null) }
+    var panelSize by remember { mutableStateOf(IntSize.Zero) }
+    var fabDragged by remember { mutableStateOf(false) }
+    val fabDensity = LocalDensity.current
+    val fabPx = with(fabDensity) { 66.dp.toPx() }
+    val fabMargin = with(fabDensity) { 16.dp.toPx() }
+    fun clampFab(pos: Offset): Offset {
+        val maxX = (containerSize.width - fabPx - fabMargin).coerceAtLeast(fabMargin)
+        val maxY = (containerSize.height - fabPx - fabMargin).coerceAtLeast(fabMargin)
+        return Offset(pos.x.coerceIn(fabMargin, maxX), pos.y.coerceIn(fabMargin, maxY))
+    }
+    LaunchedEffect(containerSize) {
+        if (containerSize.width > 0 && containerSize.height > 0) {
+            val default = Offset(
+                containerSize.width - fabPx - fabMargin,
+                containerSize.height - with(fabDensity) { 178.dp.toPx() } - fabPx
+            )
+            fabPos = fabPos?.let { clampFab(it) } ?: default
+        }
+    }
     
     LaunchedEffect(entries.size, filter) {
         onRefreshProjection()
@@ -174,7 +201,11 @@ fun VaultScreen(
         else -> "$total items · ${entries.map { it.category }.distinct().size} categories"
     }
 
-    AppBackground(Modifier.fillMaxSize()) {
+    AppBackground(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { containerSize = it }
+    ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxHeight()
@@ -185,10 +216,23 @@ fun VaultScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
-                ScreenHeader(
-                    title = "Vault",
-                    subtitle = subtitle,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OmniDexWordmark(
+                        subtitle = subtitle,
+                        modifier = Modifier.weight(1f)
+                    )
+                    RoundIconButton(
+                        icon = Icons.Rounded.Settings,
+                        contentDescription = "Settings",
+                        onClick = onOpenSettings,
+                        tint = colors.textSecondary
+                    )
+                }
             }
             item {
                 Column(Modifier.padding(horizontal = 20.dp)) {
@@ -302,45 +346,86 @@ fun VaultScreen(
             }
         }
         val rotation by animateFloatAsState(if (addOpen) 45f else 0f, tween(200), label = "fab-rotate")
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 100.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.End) {
-                AnimatedVisibility(
-                    visible = addOpen,
-                    enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 } + scaleIn(initialScale = 0.9f),
-                    exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { it / 2 } + scaleOut(targetScale = 0.9f)
+        val pos = fabPos
+        if (pos != null) {
+            val panelW = if (panelSize.width > 0) panelSize.width.toFloat() else with(fabDensity) { 190.dp.toPx() }
+            val panelH = if (panelSize.height > 0) panelSize.height.toFloat() else with(fabDensity) { 300.dp.toPx() }
+            val openDown = pos.y < containerSize.height / 2f - fabPx
+            val panelX = (pos.x + fabPx - panelW)
+                .coerceIn(fabMargin, (containerSize.width - panelW - fabMargin).coerceAtLeast(fabMargin))
+            val panelY = if (openDown) {
+                (pos.y + fabPx + fabMargin)
+                    .coerceAtMost((containerSize.height - panelH - fabMargin).coerceAtLeast(fabMargin))
+            } else {
+                (pos.y - panelH - fabMargin)
+                    .coerceAtLeast(fabMargin)
+            }
+            if (addOpen) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { addOpen = false }
+                )
+                Box(
+                    Modifier
+                        .offset { IntOffset(panelX.roundToInt(), panelY.roundToInt()) }
+                        .onSizeChanged { panelSize = it }
                 ) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FabAction("New API key", Icons.Rounded.Code) { addOpen = false; onAddType(EntryType.API) }
-                        FabAction("New token", Icons.Rounded.Key) { addOpen = false; onAddType(EntryType.TOKEN) }
-                        FabAction("New secret", Icons.Rounded.Lock) { addOpen = false; onAddType(EntryType.SECRET) }
-                        FabAction("New note", Icons.Rounded.Description) { addOpen = false; onAddType(EntryType.NOTE) }
-                        FabAction("New link", Icons.Rounded.Link) { addOpen = false; onAddType(EntryType.LINK) }
-                        FabAction("New AI context", Icons.Rounded.AutoAwesome) { addOpen = false; onAddType(EntryType.CONTEXT) }
-                        FabAction("Search providers", Icons.Rounded.Search) { addOpen = false; onSearchProviders() }
+                    GlassSurface(
+                        cornerRadius = 24.dp,
+                        transparency = settings.navTransparency
+                    ) {
+                        Column(Modifier.padding(6.dp)) {
+                            FabAction("New API key", Icons.Rounded.Code) { addOpen = false; onAddType(EntryType.API) }
+                            FabAction("New token", Icons.Rounded.Key) { addOpen = false; onAddType(EntryType.TOKEN) }
+                            FabAction("New secret", Icons.Rounded.Lock) { addOpen = false; onAddType(EntryType.SECRET) }
+                            FabAction("New note", Icons.Rounded.Description) { addOpen = false; onAddType(EntryType.NOTE) }
+                            FabAction("New link", Icons.Rounded.Link) { addOpen = false; onAddType(EntryType.LINK) }
+                            FabAction("New AI context", Icons.Rounded.AutoAwesome) { addOpen = false; onAddType(EntryType.CONTEXT) }
+                            FabAction("Search providers", Icons.Rounded.Search) { addOpen = false; onSearchProviders() }
+                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+            }
+            Box(
+                Modifier
+                    .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
+                    .size(66.dp)
+            ) {
                 GlassSurface(
-                    modifier = Modifier.size(58.dp),
-                    cornerRadius = 29.dp,
+                    modifier = Modifier.fillMaxSize(),
+                    cornerRadius = 33.dp,
                     transparency = settings.navTransparency
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(CircleShape)
-                            .tactileClickable(pressedScale = 0.9f) { addOpen = !addOpen },
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { fabDragged = false },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        fabDragged = true
+                                        fabPos?.let { current -> fabPos = clampFab(current + amount) }
+                                    },
+                                    onDragEnd = { fabDragged = false },
+                                    onDragCancel = { fabDragged = false }
+                                )
+                            }
+                            .tactileClickable(pressedScale = 0.92f) {
+                                if (!fabDragged) addOpen = !addOpen
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Rounded.Add,
-                            contentDescription = if (addOpen) "Close add menu" else "Add entry",
+                            contentDescription = if (addOpen) "Close add menu" else "Add entry (drag to move)",
                             tint = colors.accent,
-                            modifier = Modifier.size(26.dp).rotate(rotation)
+                            modifier = Modifier.size(30.dp).rotate(rotation)
                         )
                     }
                 }
@@ -589,21 +674,16 @@ private fun EntryRow(
 @Composable
 private fun FabAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     val colors = OmniDexTheme.colors
-    GlassSurface(
-        cornerRadius = 22.dp,
-        transparency = OmniDexTheme.settings.navTransparency
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .tactileClickable(pressedScale = 0.96f, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .tactileClickable(pressedScale = 0.95f, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(label, color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        }
+        Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(9.dp))
+        Text(label, color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 

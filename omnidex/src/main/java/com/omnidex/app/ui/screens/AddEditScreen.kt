@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -77,6 +78,7 @@ import com.omnidex.app.domain.TypeFields
 import com.omnidex.app.domain.VaultEntry
 import com.omnidex.app.ui.brand.Brand
 import com.omnidex.app.ui.brand.BrandCatalog
+import com.omnidex.app.ui.brand.ProviderGuides
 import com.omnidex.app.ui.components.AppAutocompleteField
 import com.omnidex.app.ui.components.AppChoice
 import com.omnidex.app.ui.components.AppBackground
@@ -114,6 +116,7 @@ fun AddEditScreen(
     onSave: (VaultEntry, String?, Map<String, String>) -> Unit,
     onCancel: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    onOpenUrl: (String) -> Unit = {},
     onVerify: suspend (VaultEntry, String, Map<String, String>) -> VerificationReport = { candidate, plain, extra ->
         CredentialVerifier.verify(candidate, plain, extra, allowLive = false)
     }
@@ -206,9 +209,11 @@ fun AddEditScreen(
     var showTags by remember { mutableStateOf(false) }
     var showPermissions by remember { mutableStateOf(false) }
     var showDate by remember { mutableStateOf(false) }
+    var showHowTo by remember { mutableStateOf(false) }
     var pendingEntry by remember { mutableStateOf<VaultEntry?>(null) }
     var pendingSecret by remember { mutableStateOf<String?>(null) }
     var pendingExtras by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val selectedBrand = remember(brandId) { BrandCatalog.by(brandId) }
     var query by remember { mutableStateOf("") }
 
     // "Used by application": the pill doubles as a search box for installed apps.
@@ -249,7 +254,10 @@ fun AddEditScreen(
         }
     }
 
-    AppBackground(Modifier.fillMaxSize()) {
+    AppBackground(
+        Modifier.fillMaxSize(),
+        tint = selectedBrand?.tint
+    ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
@@ -266,6 +274,31 @@ fun AddEditScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
+                    if (brandId.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.accentSoft)
+                                .clickable { showHowTo = true }
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.HelpOutline,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "How to",
+                                color = colors.accent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     RoundIconButton(
                         icon = Icons.Rounded.Star,
                         contentDescription = "Favourite",
@@ -915,6 +948,17 @@ fun AddEditScreen(
                 }
             }
         }
+    }
+
+    if (showHowTo && brandId.isNotBlank()) {
+        ProviderGuideSheet(
+            brandId = brandId,
+            onDismiss = { showHowTo = false },
+            onOpenUrl = { url ->
+                showHowTo = false
+                onOpenUrl(url)
+            }
+        )
     }
 
     pendingEntry?.let { candidate ->

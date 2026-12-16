@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.6.0 — Navigation fix, brand wordmark and movable add button
+
+### Added
+- **{OmniDEX} wordmark** on the vault screen with the app icon and DEX in gold.
+  The launcher name is now `{OmniDEX}`.
+- **How to** button on the entry editor (upper right) opens a provider guide
+  sheet with steps and official links without leaving the form.
+- New-entry background is tinted with the selected service's icon colour.
+
+### Fixed
+- The bottom navigation no longer overflows: items now use exact measured
+  widths, so History/Activity and the last tab are fully tappable.
+- Settings moved to the upper-right gear on Vault, Groups, Insights and History.
+  Settings has a back arrow and its own nav indicator is removed. Bottom nav is
+  now Vault, Groups, Insights, History.
+- Floating add button is larger (66 dp) and can be dragged anywhere on screen;
+  its action menu follows the button and opens above or below it as space allows.
+
+### Version
+- `versionCode 7`, `versionName 1.6.0`.
+
 ## 1.5.0 — Provider guide pages
 
 ### Added

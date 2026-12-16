@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
@@ -125,7 +126,8 @@ fun SettingsScreen(
     onOpenCanary: () -> Unit = {},
     canaryCount: Int = 0,
     onCreateCanary: (EntryType, String) -> Unit = { _, _ -> },
-    bottomBar: @Composable () -> Unit
+    bottomBar: @Composable () -> Unit,
+    onBack: () -> Unit = {}
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
@@ -157,6 +159,13 @@ fun SettingsScreen(
                 ScreenHeader(
                     title = "Settings",
                     subtitle = "$entryCount items in the vault",
+                    leading = {
+                        RoundIconButton(
+                            icon = Icons.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            onClick = onBack
+                        )
+                    },
                     trailing = {
                         RoundIconButton(
                             icon = if (allOpen) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,

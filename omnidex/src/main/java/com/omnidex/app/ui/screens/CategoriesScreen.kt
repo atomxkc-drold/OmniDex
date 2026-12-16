@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -62,7 +63,8 @@ fun CategoriesScreen(
     onOpenCategory: (String) -> Unit,
     onOpenProvider: (String) -> Unit,
     bottomBar: @Composable () -> Unit,
-    onSearchProviders: () -> Unit = {}
+    onSearchProviders: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     val colors = OmniDexTheme.colors
     val byCategory = entries.groupBy { it.category.ifBlank { EntryCategories.OTHER } }
@@ -80,12 +82,20 @@ fun CategoriesScreen(
                         title = "Categories",
                         subtitle = "${entries.size} items · ${BrandCatalog.categories.size} groups",
                         trailing = {
-                            RoundIconButton(
-                                icon = Icons.Rounded.Search,
-                                contentDescription = "Search providers",
-                                onClick = onSearchProviders,
-                                tint = colors.accent
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RoundIconButton(
+                                    icon = Icons.Rounded.Search,
+                                    contentDescription = "Search providers",
+                                    onClick = onSearchProviders,
+                                    tint = colors.accent
+                                )
+                                RoundIconButton(
+                                    icon = Icons.Rounded.Settings,
+                                    contentDescription = "Settings",
+                                    onClick = onOpenSettings,
+                                    tint = colors.textSecondary
+                                )
+                            }
                         }
                     )
                     Spacer(Modifier.height(6.dp))

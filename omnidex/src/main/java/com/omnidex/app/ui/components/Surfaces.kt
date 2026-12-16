@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 @Composable
 fun AppBackground(
     modifier: Modifier = Modifier,
+    tint: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = OmniDexTheme.colors
@@ -96,6 +97,21 @@ fun AppBackground(
                 modifier = Modifier.fillMaxSize()
             )
         }
+        if (tint != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                tint.copy(alpha = 0.22f),
+                                tint.copy(alpha = 0.08f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
         // Accent wash: changing the app colour visibly repaints the whole app.
         Box(
             Modifier
@@ -110,6 +126,21 @@ fun AppBackground(
                     )
                 )
         )
+        if (tint != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                tint.copy(alpha = 0.34f),
+                                tint.copy(alpha = 0.12f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+        }
         // Readability scrim: light walls need more, dark walls less.
         val scrim = (settings.wallpaperDim + if (dark) 0f else 0.04f).coerceIn(0f, 0.65f)
         Box(

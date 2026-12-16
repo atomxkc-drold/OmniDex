@@ -52,7 +52,10 @@ observe the UI.
 - Glass pages: Insights dashboard, Activity audit trail and a searchable
   provider directory. Adding lives in a circular floating glass button.
 - Provider guide pages explain what each service is, what credential it issues,
-  how to get it, and link to the official console and docs.
+  how to get it, and link to the official console and docs. A “How to” button on
+  the editor opens the same guide without losing form state.
+- `{OmniDEX}` brand wordmark, upper-right Settings, and a draggable 66 dp add
+  button whose action menu follows it around the screen.
 - Pre-save verification: local format/metadata checks and optional live provider
   tests, with a green checkmark for fully verified entries, an amber shield for
   manual overrides, and a red warning for failed checks.
