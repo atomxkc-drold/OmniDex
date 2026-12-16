@@ -31,6 +31,11 @@ class ServiceProfilesTest {
     }
 
     @Test
+    fun opencodeIssuesApiKeys() {
+        assertEquals(listOf(EntryType.API), ServiceProfiles.typesFor("opencode", EntryCategories.AI, ""))
+    }
+
+    @Test
     fun apiOnlyProvidersHideTokenAndSecretTypes() {
         assertEquals(listOf(EntryType.API), ServiceProfiles.typesFor("deepseek", EntryCategories.AI, ""))
         assertEquals(listOf(EntryType.API), ServiceProfiles.typesFor("groq", EntryCategories.AI, ""))

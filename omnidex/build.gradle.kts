@@ -17,8 +17,8 @@ android {
         applicationId = "com.omnidex.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.12.0"
+        versionCode = 14
+        versionName = "1.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }

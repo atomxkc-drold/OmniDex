@@ -34,6 +34,7 @@ object BrandCatalog {
 
     val ALL: List<Brand> = listOf(
         // ------------------------------------------------------------------ AI
+        b("opencode", "OpenCode", EntryCategories.AI, 0xFF111111, "https://opencode.ai/console", "https://opencode.ai/docs", "zen sst coding agent terminal claude gpt"),
         b("openai", "OpenAI", EntryCategories.AI, 0xFF10A37F, "https://platform.openai.com/api-keys", "https://platform.openai.com/docs", "gpt chatgpt"),
         b("anthropic", "Anthropic", EntryCategories.AI, 0xFFD97757, "https://console.anthropic.com/settings/keys", "https://docs.anthropic.com", "claude"),
         b("gemini", "Google Gemini", EntryCategories.AI, 0xFF4285F4, "https://aistudio.google.com/app/apikey", "https://ai.google.dev/docs", "google ai studio"),

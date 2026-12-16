@@ -315,6 +315,7 @@ object ServiceProfiles {
 
     /** Extra curation for brands that do not have a full ServiceProfile. */
     private val typesByBrand: Map<String, List<EntryType>> = mapOf(
+        "opencode" to apiOnly,
         "deepseek" to apiOnly, "xai" to apiOnly, "groq" to apiOnly,
         "mistral" to apiOnly, "cohere" to apiOnly, "perplexity" to apiOnly,
         "ollama" to apiOnly, "nvidia" to apiOnly, "openrouter" to apiOnly,

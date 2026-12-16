@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.0 — OpenCode provider
+
+### Added
+- **OpenCode** in the provider catalog, with the official mark, AI category,
+  OpenCode console/docs links, a curated “how to get a key” guide, and API-key
+  entry type. It appears in provider search/pages and the new-entry picker.
+
+### Version
+- `versionCode 14`, `versionName 1.13.0`.
+
 ## 1.12.0 — Verification filters and honest empty states
 
 ### Added

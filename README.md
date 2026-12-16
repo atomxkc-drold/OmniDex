@@ -43,7 +43,7 @@ observe the UI.
 ## Features
 
 ### Vault
-- 17 entry types, 50+ provider profiles, custom brand icons.
+- 17 entry types, 50+ provider profiles (including OpenCode), custom brand icons.
 - Encryption at rest, burn-after-read entries, expiry dates, favourites,
   tags, categories, search, swipe actions, undo delete, compact rows.
 - Encrypted export/import with an independent passphrase. Backups carry secrets

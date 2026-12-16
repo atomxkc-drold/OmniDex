@@ -18,6 +18,13 @@ object ProviderGuides {
         ProviderGuide(summary, steps.toList(), note)
 
     private val curated: Map<String, ProviderGuide> = mapOf(
+        "opencode" to guide(
+            "OpenCode is an open-source coding agent. OpenCode Zen provides managed model access through an API key for the CLI, editor integrations and the desktop app.",
+            "Open the OpenCode console and sign in.",
+            "Create an API key for Zen (or the provider you use with OpenCode).",
+            "Copy the key and paste it into OmniDex.",
+            "Record the model provider or workspace in the entry if you use more than one."
+        ),
         "openai" to guide(
             "OpenAI's API powers GPT models, embeddings, images and audio. Keys are scoped to a project or user and are billed per request.",
             "Open the OpenAI platform API keys page.",
