@@ -691,7 +691,12 @@ class MainActivity : FragmentActivity() {
                                 onOpenHistory = { navigate(Screen.History(entry.id)) },
                                 onOpenComposite = { navigate(Screen.Composite(entry.id)) },
                                 onRecheck = {
-                                    viewModel.verifyEntry(entry, "", viewModel.extrasOf(entry))
+                                    viewModel.verifyEntry(
+                                        entry,
+                                        "",
+                                        viewModel.extrasOf(entry),
+                                        policyAuthorized = true
+                                    )
                                 },
                                 onPersistVerification = { report ->
                                     viewModel.applyVerification(entry.id, report)

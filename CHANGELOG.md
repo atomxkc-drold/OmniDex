@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.12.0 — Verification filters and honest empty states
+
+### Added
+- Vault filter chips for **Verified** and **Needs review**. The vault subtitle
+  now shows the verified count when there is one.
+- Empty states now explain the active filter and offer **Clear search** or
+  **Show all entries** instead of a single generic “no matches” message.
+
+### Changed
+- Re-checking verification on a biometric-protected entry now prompts for
+  authentication first; a successful prompt allows the live provider check
+  instead of silently downgrading to a partial result. Policy-denied entries
+  cannot be re-checked.
+- Audit log appends are serialized, so concurrent writes cannot corrupt the
+  sealed log.
+
+### Version
+- `versionCode 13`, `versionName 1.12.0`.
+
 ## 1.11.0 — Security audit hardening
 
 ### Security

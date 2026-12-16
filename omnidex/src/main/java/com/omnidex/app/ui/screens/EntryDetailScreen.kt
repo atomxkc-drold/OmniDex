@@ -368,13 +368,16 @@ fun EntryDetailScreen(
                             .clip(CircleShape)
                             .background(colors.accentSoft)
                             .tactileClickable(pressedScale = 0.95f) {
-                                if (!rechecking) {
-                                    rechecking = true
-                                    verifyScope.launch {
-                                        runCatching { onRecheck() }
-                                            .onSuccess { onPersistVerification(it) }
-                                        rechecking = false
+                                if (!rechecking && policyDeniedReason == null) {
+                                    val run: () -> Unit = {
+                                        rechecking = true
+                                        verifyScope.launch {
+                                            runCatching { onRecheck() }
+                                                .onSuccess { onPersistVerification(it) }
+                                            rechecking = false
+                                        }
                                     }
+                                    if (requiresBiometric) onAuthenticate(run) else run()
                                 }
                             }
                             .padding(horizontal = 14.dp, vertical = 8.dp),

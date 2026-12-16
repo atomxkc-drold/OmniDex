@@ -88,6 +88,7 @@ import com.omnidex.app.data.SwipeAction
 import com.omnidex.app.domain.EntryType
 import com.omnidex.app.domain.Severity
 import com.omnidex.app.domain.VaultEntry
+import com.omnidex.app.domain.VerificationStatus
 import com.omnidex.app.ui.brand.BrandCatalog
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.BrandTile
@@ -115,6 +116,8 @@ import androidx.compose.ui.platform.LocalContext
 private const val FILTER_ALL = "All"
 private const val FILTER_CONTEXT = "Context"
 private const val FILTER_SESSION = "Session"
+private const val FILTER_VERIFIED = "Verified"
+private const val FILTER_REVIEW = "Needs review"
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -180,6 +183,9 @@ fun VaultScreen(
                 FILTER_ALL -> true
                 FILTER_CONTEXT -> it.isContext
                 FILTER_SESSION -> false
+                FILTER_VERIFIED -> it.verification == VerificationStatus.VERIFIED
+                FILTER_REVIEW -> it.verification == VerificationStatus.FAILED ||
+                    it.verification == VerificationStatus.PARTIAL
                 else -> it.type == EntryType.from(filter).key
             }
         }
@@ -192,12 +198,14 @@ fun VaultScreen(
         )
 
     val total = entries.size
+    val verified = entries.count { it.verification == VerificationStatus.VERIFIED }
     val settings = OmniDexTheme.settings
     val colors = OmniDexTheme.colors
     val widthModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
     val subtitle = when {
         total == 0 -> "Nothing saved yet"
         total == 1 -> "1 item · encrypted locally"
+        verified > 0 -> "$total items · $verified verified"
         else -> "$total items · ${entries.map { it.category }.distinct().size} categories"
     }
 
@@ -239,7 +247,10 @@ fun VaultScreen(
                     SearchPill(value = query, onValueChange = { query = it })
                     Spacer(Modifier.height(12.dp))
                     ChipRow(
-                        options = listOf(FILTER_ALL, FILTER_CONTEXT, FILTER_SESSION) + EntryType.editorOrder.filterNot { it.isContext }.map { it.label },
+                        options = listOf(
+                            FILTER_ALL, FILTER_CONTEXT, FILTER_SESSION,
+                            FILTER_VERIFIED, FILTER_REVIEW
+                        ) + EntryType.editorOrder.filterNot { it.isContext }.map { it.label },
                         selected = filter,
                         label = { it },
                         onSelect = { filter = it }
@@ -303,15 +314,39 @@ fun VaultScreen(
                 item {
                     EmptyState(
                         icon = Icons.Rounded.Key,
-                        title = if (query.isBlank()) "Your vault is empty" else "No matches",
-                        text = if (query.isBlank()) {
-                            "Add a token, API key, JSON file or the link where you generate it."
-                        } else {
-                            "Try a different word, or clear the search."
+                        title = when {
+                            query.isNotBlank() -> "No matches"
+                            filter != FILTER_ALL -> "Nothing in this filter"
+                            else -> "Your vault is empty"
                         },
-                        action = if (query.isBlank()) {
-                            { com.omnidex.app.ui.components.AddPillButton("Add your first item", onAdd) }
-                        } else null
+                        text = when {
+                            query.isNotBlank() -> "Try a shorter word or clear the search."
+                            filter == FILTER_VERIFIED -> "Run Verify before saving an entry and it appears here."
+                            filter == FILTER_REVIEW -> "No entries are waiting on a failed or partial check."
+                            filter != FILTER_ALL -> "No entries match this filter yet."
+                            else -> "Add a token, API key, JSON file or the link where you generate it."
+                        },
+                        action = when {
+                            query.isNotBlank() -> {
+                                {
+                                    com.omnidex.app.ui.components.SecondaryButton(
+                                        label = "Clear search",
+                                        onClick = { query = "" }
+                                    )
+                                }
+                            }
+                            filter != FILTER_ALL -> {
+                                {
+                                    com.omnidex.app.ui.components.SecondaryButton(
+                                        label = "Show all entries",
+                                        onClick = { filter = FILTER_ALL }
+                                    )
+                                }
+                            }
+                            else -> {
+                                { com.omnidex.app.ui.components.AddPillButton("Add your first item", onAdd) }
+                            }
+                        }
                     )
                 }
             } else {

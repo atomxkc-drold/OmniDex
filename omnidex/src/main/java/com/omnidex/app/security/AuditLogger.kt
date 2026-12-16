@@ -55,6 +55,7 @@ object AuditLogger {
         appendToFile(context, line)
     }
 
+    @Synchronized
     private fun appendToFile(context: Context, line: String) {
         try {
             val encrypted = seal(line) ?: return

@@ -223,7 +223,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun verifyEntry(
         candidate: VaultEntry,
         typedSecret: String,
-        extras: Map<String, String>
+        extras: Map<String, String>,
+        policyAuthorized: Boolean = false
     ): VerificationReport {
         val r = repo()
         val stored = if (candidate.id != 0L) r?.getById(candidate.id) else null
@@ -259,7 +260,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             entry = candidate,
             plaintext = plaintext,
             extras = extras,
-            allowLive = settingsRepo.current.allowOnlineChecks && !biometricRequired
+            allowLive = settingsRepo.current.allowOnlineChecks && (!biometricRequired || policyAuthorized)
         )
     }
 

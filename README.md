@@ -68,7 +68,8 @@ observe the UI.
   add button whose action menu follows it around the screen.
 - Pre-save verification: local format/metadata checks and optional live provider
   tests, with a green checkmark for fully verified entries, an amber shield for
-  manual overrides, and a red warning for failed checks.
+  manual overrides, and a red warning for failed checks. The vault filters by
+  Verified / Needs review and explains empty filters.
 
 ### Security
 - Biometric / device-credential unlock with Keystore-wrapped master key.
