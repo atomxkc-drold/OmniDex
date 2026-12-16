@@ -209,7 +209,7 @@ fun TypePillRow(
             val isSelected = entryType == selected
             val icon = typeIcon(entryType)
             val background by androidx.compose.animation.animateColorAsState(
-                targetValue = if (isSelected) colors.accent else colors.row,
+                targetValue = if (isSelected) colors.rowStrong else colors.row,
                 animationSpec = androidx.compose.animation.core.tween(200),
                 label = "type-pill"
             )
@@ -218,7 +218,7 @@ fun TypePillRow(
                     .wrapContentWidth()
                     .clip(CircleShape)
                     .background(background)
-                    .then(if (isSelected) Modifier.border(1.dp, colors.accent, CircleShape) else Modifier)
+                    .then(if (isSelected) Modifier.border(1.dp, colors.glassSheen, CircleShape) else Modifier)
                     .tactileClickable(pressedScale = 0.92f) { onSelect(entryType) }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
@@ -229,12 +229,12 @@ fun TypePillRow(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (isSelected) colors.onAccent else colors.textSecondary,
+                        tint = if (isSelected) colors.accent else colors.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         entryType.label,
-                        color = if (isSelected) colors.onAccent else colors.textPrimary,
+                        color = if (isSelected) colors.accent else colors.textPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1

@@ -140,7 +140,7 @@ fun SessionSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(rowShape(1f))
-                            .background(if (isSelected) colors.accentSoft else colors.row)
+                            .background(if (isSelected) colors.rowStrong else colors.row)
                             .tactileClickable(pressedScale = 0.97f) {
                                 if (isSelected) {
                                     selectedEntryIds = selectedEntryIds - entry.id
@@ -175,7 +175,7 @@ fun SessionSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(rowShape(1f))
-                            .background(if (isSelected) colors.accentSoft else colors.row)
+                            .background(if (isSelected) colors.rowStrong else colors.row)
                             .clickable { selectedTarget = if (isSelected) null else app.packageName }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically

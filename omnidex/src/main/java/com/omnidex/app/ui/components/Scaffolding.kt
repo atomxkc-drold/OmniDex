@@ -12,6 +12,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -392,7 +393,8 @@ fun AddPillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(colors.accent)
+            .background(colors.rowStrong)
+            .border(1.dp, colors.glassSheen, CircleShape)
             .tactileClickable(pressedScale = 0.94f, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -400,10 +402,10 @@ fun AddPillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
         Icon(
             Icons.Rounded.Add,
             contentDescription = null,
-            tint = colors.onAccent,
+            tint = colors.accent,
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text(label, color = colors.onAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

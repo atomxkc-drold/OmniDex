@@ -841,7 +841,7 @@ private fun ValueCard(
                 modifier = Modifier
                     .weight(1f)
                     .clip(CircleShape)
-                    .background(colors.accent)
+                    .background(colors.rowInset)
                     .tactileClickable(pressedScale = 0.94f) {
                         if (onCopy()) {
                             copied = true
@@ -875,14 +875,14 @@ private fun ValueCard(
                             Icon(
                                 Icons.Rounded.ContentCopy,
                                 contentDescription = null,
-                                tint = colors.onAccent,
+                                tint = colors.accent,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                         Spacer(Modifier.width(6.dp))
                         Text(
                             if (done) "Copied" else "Copy",
-                            color = colors.onAccent,
+                            color = colors.accent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )

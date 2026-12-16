@@ -236,7 +236,7 @@ fun <T> ExpressiveSegmented(
                     .width(itemWidth)
                     .height(42.dp)
                     .clip(RoundedCornerShape(percent = 42))
-                    .background(colors.accentSoft)
+                    .background(colors.rowStrong)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -391,8 +391,8 @@ fun TagPill(
     onClick: (() -> Unit)? = null
 ) {
     val colors = OmniDexTheme.colors
-    val background = if (selected == true) colors.accent else color
-    val content = if (selected == true) colors.onAccent else colors.textPrimary
+    val background = if (selected == true) colors.rowStrong else color
+    val content = if (selected == true) colors.accent else colors.textPrimary
     val animatedBackground by animateColorAsState(
         targetValue = background,
         animationSpec = tween(200),

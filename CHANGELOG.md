@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.10.0 — Glass controls
+
+### Changed
+- Primary buttons, add pills, selected type pills, selected tags, segmented
+  thumbs and session selections now use the same neutral frosted surface as the
+  navigation bar and floating button. Their text/icons carry the accent hue
+  instead of filling whole surfaces with colour.
+- This completes the “colour only text and navigation marks” pass. Wallpaper,
+  cards and controls stay neutral glass.
+
+### Version
+- `versionCode 11`, `versionName 1.10.0`.
+
 ## 1.9.0 — One glass language, hue accents and honest key creation
 
 ### Added

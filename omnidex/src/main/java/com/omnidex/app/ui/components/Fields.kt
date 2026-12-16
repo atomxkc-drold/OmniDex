@@ -3,6 +3,7 @@
 package com.omnidex.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.clickable
@@ -184,17 +185,13 @@ fun PrimaryButton(
     enabled: Boolean = true
 ) {
     val colors = OmniDexTheme.colors
-    val background by androidx.compose.animation.animateColorAsState(
-        targetValue = if (enabled) colors.accent else colors.trackOff,
-        animationSpec = androidx.compose.animation.core.tween(220),
-        label = "primary-bg"
-    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
             .clip(CircleShape)
-            .background(background)
+            .background(colors.rowStrong)
+            .border(1.dp, colors.glassSheen, CircleShape)
             .tactileClickable(enabled = enabled, pressedScale = 0.95f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -210,7 +207,7 @@ fun PrimaryButton(
         ) { text ->
             Text(
                 text,
-                color = if (enabled) colors.onAccent else colors.textSecondary,
+                color = if (enabled) colors.accent else colors.textSecondary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
