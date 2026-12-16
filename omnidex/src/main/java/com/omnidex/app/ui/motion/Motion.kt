@@ -311,13 +311,22 @@ fun rememberScrambledReveal(value: String, revealed: Boolean): String {
     return builder.toString()
 }
 
+/** Robolectric/CI hosts cannot advance endless frame clocks; keep them static. */
+private fun isTestHost(): Boolean =
+    android.os.Build.FINGERPRINT.contains("robolectric", ignoreCase = true) ||
+        android.os.Build.PRODUCT.contains("robolectric", ignoreCase = true)
+
+@Composable
+fun endlessMotionEnabled(enabled: Boolean = true): Boolean =
+    enabled && !OmniDexTheme.settings.reduceEffects && !isTestHost()
+
 /**
  * Slowly drifting ambient blobs for [AppBackground]. Two offset sine waves keep
  * large surfaces alive without being distracting.
  */
 @Composable
 fun rememberBloomMotion(enabled: Boolean): Triple<Float, Float, Float> {
-    if (!enabled) return Triple(0f, 0f, 0f)
+    if (!endlessMotionEnabled(enabled)) return Triple(0f, 0f, 1f)
     val transition = rememberInfiniteTransition(label = "bloom")
     val x by transition.animateFloat(
         initialValue = 0f,
@@ -400,7 +409,7 @@ fun CapsuleGauge(
 /** Soft looping glow used for canary rows and the biometric glyph. */
 @Composable
 fun pulseAlpha(reduceEffects: Boolean, color: Color): Color {
-    if (reduceEffects) return color
+    if (!endlessMotionEnabled(!reduceEffects)) return color
     val transition = rememberInfiniteTransition(label = "pulse")
     val alpha by transition.animateFloat(
         initialValue = 0.55f,
@@ -443,6 +452,9 @@ fun staggerDelay(index: Int): Int = (index.coerceIn(0, 8) * 40 * LocalMotionScal
 /** Animated gradient wash used while a scan is running. */
 @Composable
 fun shimmerBrush(color: Color): Brush {
+    if (!endlessMotionEnabled()) {
+        return Brush.linearGradient(listOf(color.copy(alpha = 0.16f), color.copy(alpha = 0.16f)))
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
     val x by transition.animateFloat(
         initialValue = -1f,
@@ -464,7 +476,7 @@ fun shimmerBrush(color: Color): Brush {
 /** Gentle breathing scale for hero glyphs. */
 @Composable
 fun Modifier.breathing(enabled: Boolean = true, amplitude: Float = 0.035f): Modifier {
-    if (!enabled) return this
+    if (!endlessMotionEnabled(enabled)) return this
     val transition = rememberInfiniteTransition(label = "breathe")
     val scale by transition.animateFloat(
         initialValue = 1f - amplitude,
@@ -484,7 +496,7 @@ fun Modifier.breathing(enabled: Boolean = true, amplitude: Float = 0.035f): Modi
 /** Rotating halo for the unlock glyph and the scan button. */
 @Composable
 fun rotatingAngle(enabled: Boolean, durationMs: Int = 6000): Float {
-    if (!enabled) return 0f
+    if (!endlessMotionEnabled(enabled)) return 0f
     val transition = rememberInfiniteTransition(label = "rotate")
     val angle by transition.animateFloat(
         initialValue = 0f,
