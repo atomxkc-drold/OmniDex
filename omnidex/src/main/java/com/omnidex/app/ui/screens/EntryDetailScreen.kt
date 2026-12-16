@@ -218,7 +218,7 @@ fun EntryDetailScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "Create new key",
-                        color = colors.accent,
+                        color = colors.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )

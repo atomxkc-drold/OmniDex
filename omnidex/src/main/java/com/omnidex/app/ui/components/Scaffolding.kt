@@ -170,7 +170,7 @@ fun BottomPillNav(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = item.label,
-                                    color = colors.accent,
+                                    color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -406,6 +406,6 @@ fun AddPillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(8.dp))
-        Text(label, color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }

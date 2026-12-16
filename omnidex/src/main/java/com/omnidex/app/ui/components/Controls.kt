@@ -245,7 +245,7 @@ fun <T> ExpressiveSegmented(
                 options.forEach { option ->
                     val isSelected = option == selected
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) colors.accent else colors.textSecondary,
+                        targetValue = if (isSelected) colors.textPrimary else colors.textSecondary,
                         animationSpec = tween(200),
                         label = "segment-content"
                     )
@@ -392,7 +392,7 @@ fun TagPill(
 ) {
     val colors = OmniDexTheme.colors
     val background = if (selected == true) colors.rowStrong else color
-    val content = if (selected == true) colors.accent else colors.textPrimary
+    val content = colors.textPrimary
     val animatedBackground by animateColorAsState(
         targetValue = background,
         animationSpec = tween(200),

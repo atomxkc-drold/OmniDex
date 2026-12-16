@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.14.0 — Black/white text and smoked glass
+
+### Changed
+- Default text is now **black in light mode and white in dark mode** for titles,
+  body, settings, chips and buttons. Secondary text is the same colour at 66%
+  alpha. Accent hues remain on icons, navigation marks and brand logos.
+- Dark-mode surfaces now use a **smoked, accent-tinted glass**: the bottom bar,
+  floating button and cards mix a low-opacity accent into a dark tint instead of
+  staying plain black. Light mode keeps the clear frosted glass.
+- Primary buttons, nav labels, section titles and selected pills now use the
+  neutral black/white text colour rather than accent-coloured text.
+
+### Version
+- `versionCode 15`, `versionName 1.14.0`.
+
 ## 1.13.0 — OpenCode provider
 
 ### Added

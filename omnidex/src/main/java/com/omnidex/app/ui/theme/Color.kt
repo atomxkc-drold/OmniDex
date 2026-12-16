@@ -203,13 +203,16 @@ data class AppColors(
             val neutral = if (dark) Color(0xFF2A2733) else Color(0xFFD6CFDF)
             // Surface shading was fixed at 64%; the accent now does most of the tinting.
             val strength = 0.64f
-            val tintedNeutral = lerp(neutral, tint, if (dark) 0.10f else 0.08f)
-            val rowBase = lerp(canvas, tintedNeutral, strength)
+            val tintedNeutral = lerp(neutral, tint, if (dark) 0.16f else 0.08f)
+            val baseRow = lerp(canvas, tintedNeutral, strength)
+            // Dark mode is smoked, accent-tinted glass; light mode stays clear.
+            val rowBase = if (dark) lerp(baseRow, scheme.primary, 0.10f) else baseRow
             val alpha = (1f - surfaceTransparency).coerceIn(0.35f, 1f)
             val row = rowBase.copy(alpha = alpha)
             val rowStrong = lerp(rowBase, if (dark) Color.White else Color.Black, if (dark) 0.06f else 0.05f)
                 .copy(alpha = (alpha + 0.14f).coerceAtMost(1f))
-            val rowInset = lerp(rowBase, scheme.primary, 0.16f).copy(alpha = (alpha + 0.04f).coerceAtMost(1f))
+            val rowInset = lerp(rowBase, scheme.primary, if (dark) 0.20f else 0.10f)
+                .copy(alpha = (alpha + 0.04f).coerceAtMost(1f))
             val accent = scheme.primary
             val canvasBottom = canvas
             return AppColors(
@@ -222,12 +225,14 @@ data class AppColors(
                 accent = accent,
                 onAccent = scheme.onPrimary,
                 accentSoft = lerp(rowBase, accent, 0.30f),
-                textPrimary = accent,
-                textSecondary = accent.copy(alpha = 0.72f),
+                textPrimary = if (dark) Color.White else Color.Black,
+                textSecondary = (if (dark) Color.White else Color.Black).copy(alpha = 0.66f),
                 trackOff = lerp(row, scheme.onSurfaceVariant, 0.22f),
                 knobOff = lerp(row, scheme.onSurfaceVariant, 0.45f),
-                glassTop = scheme.surface.copy(alpha = (if (dark) 0.72f else 0.76f) * alpha),
-                glassBottom = scheme.surface.copy(alpha = (if (dark) 0.58f else 0.62f) * alpha),
+                glassTop = (if (dark) lerp(Color(0xFF17171A), accent, 0.13f) else scheme.surface)
+                    .copy(alpha = (if (dark) 0.78f else 0.76f) * alpha),
+                glassBottom = (if (dark) lerp(Color(0xFF0F0F12), accent, 0.17f) else scheme.surface)
+                    .copy(alpha = (if (dark) 0.66f else 0.62f) * alpha),
                 glassBorder = scheme.onSurface.copy(alpha = if (dark) 0.16f else 0.12f),
                 glassRow = rowBase.copy(alpha = (if (dark) 0.80f else 0.74f) * alpha),
                 glassSheen = if (dark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.28f),

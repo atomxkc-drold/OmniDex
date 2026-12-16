@@ -234,7 +234,7 @@ fun TypePillRow(
                     )
                     Text(
                         entryType.label,
-                        color = if (isSelected) colors.accent else colors.textPrimary,
+                        color = colors.textPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1

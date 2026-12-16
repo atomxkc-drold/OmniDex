@@ -150,7 +150,7 @@ fun SectionHeader(
         Spacer(Modifier.size(10.dp))
         Text(
             text = title,
-            color = colors.accent,
+            color = colors.textPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f)

@@ -207,7 +207,7 @@ fun PrimaryButton(
         ) { text ->
             Text(
                 text,
-                color = if (enabled) colors.accent else colors.textSecondary,
+                color = if (enabled) colors.textPrimary else colors.textSecondary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -231,7 +231,7 @@ fun SecondaryButton(
             .tactileClickable(pressedScale = 0.95f, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = colors.accent, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
