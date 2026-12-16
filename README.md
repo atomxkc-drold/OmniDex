@@ -77,8 +77,6 @@ observe the UI.
   with countdown, entry list, target app hand-off and manual end.
 - Synthetic Composer: renders `{{binding.field}}` / `{{entry:ID:field}}`
   templates into config artifacts and copies them without persisting them.
-- Derived tokens: scoped HMAC child tokens with expiry and copy limits.
-  These are OmniDex-managed identifiers, not provider-issued credentials.
 - Credential health score with severity filters, and a labelled, tappable
   credential mesh.
 
@@ -124,6 +122,8 @@ omnidex/src/main/java/com/omnidex/app/
 - Internal preference and Keystore aliases still use the historic
   `ipafetch_*` names so existing vaults keep opening. Changing them needs a
   tested migration.
-- Derived tokens are HMACs of the root secret and cannot be validated by a
-  remote provider.
 - No automatic backup. Export the encrypted vault yourself.
+- Scoped/derived tokens were removed: they were HMAC identifiers with only a
+  copy counter, not provider-recognised capabilities. Use provider-issued
+  restricted keys (GitHub fine-grained, Stripe restricted, Cloudflare scoped)
+  instead; the provider pages explain how.

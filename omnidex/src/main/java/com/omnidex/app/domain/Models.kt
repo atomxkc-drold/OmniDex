@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 enum class Severity { INFO, WARNING, CRITICAL }
 
-enum class MeshEdgeType { USED_TOGETHER, DERIVES_FROM, ROTATES_WITH, SAME_CATEGORY }
+enum class MeshEdgeType { USED_TOGETHER, ROTATES_WITH, SAME_CATEGORY }
 
 enum class AccessPolicyType { TIME_WINDOW, REQUIRE_BIOMETRIC, REQUIRE_CHARGING, DENY_IF_ROOTED, DENY_IF_SCREEN_CAPTURE }
 
@@ -139,10 +139,6 @@ data class VaultEntry(
     val burnAfterRead: Boolean = false,
     val consumedAt: Long? = null,
     val consumedByAction: String? = null,
-    // Scoped derived tokens
-    val derivedFromId: Long? = null,
-    val derivationKind: String? = null,
-    val derivationMeta: String? = null,
     // Zero-Trust Credential Linting
     val lintFlags: List<LintFlag> = emptyList(),
     // Credential Time-Machine
@@ -161,9 +157,6 @@ data class VaultEntry(
 ) {
     @kotlinx.serialization.Transient
     val typeValue: EntryType = EntryType.from(type)
-
-    @kotlinx.serialization.Transient
-    val isDerived: Boolean get() = derivedFromId != null && derivedFromId != 0L
 
     @kotlinx.serialization.Transient
     val isContext: Boolean get() = typeValue.isContext

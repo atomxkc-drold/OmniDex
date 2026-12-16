@@ -117,8 +117,6 @@ class VaultRepository(
         return consumed
     }
 
-    fun getDerivedFor(parentId: Long): List<VaultEntry> =
-        _entries.value.filter { it.derivedFromId == parentId }
 
     /** Persists a derived usage counter without bumping the entry's updatedAt. */
     fun mutateQuiet(id: Long, transform: (VaultEntry) -> VaultEntry): VaultEntry? {

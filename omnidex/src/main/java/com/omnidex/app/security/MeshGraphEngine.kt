@@ -50,26 +50,21 @@ object MeshGraphEngine {
                 var weight = 0f
                 var edgeType: MeshEdgeType? = null
                 
-                // Check derived relationship
-                if (entry1.derivedFromId == entry2.id || entry2.derivedFromId == entry1.id) {
-                    weight = 10f
-                    edgeType = MeshEdgeType.DERIVES_FROM
-                }
-                // Check used by apps overlap
-                else if (entry1.usedByApps.isNotEmpty() && entry2.usedByApps.isNotEmpty()) {
+                // Check used by apps overlap first.
+                if (entry1.usedByApps.isNotEmpty() && entry2.usedByApps.isNotEmpty()) {
                     val overlap = entry1.usedByApps.intersect(entry2.usedByApps.toSet())
                     if (overlap.isNotEmpty()) {
                         weight = overlap.size * 3f
                         edgeType = MeshEdgeType.USED_TOGETHER
                     }
                 }
-                // Check same category
-                else if (entry1.category == entry2.category && entry1.category.isNotEmpty()) {
+                // Same category if apps did not link them.
+                if (edgeType == null && entry1.category == entry2.category && entry1.category.isNotEmpty()) {
                     weight = 2f
                     edgeType = MeshEdgeType.SAME_CATEGORY
                 }
-                // Check recent updates (rotates together)
-                else {
+                // Rotated around the same time as a last resort.
+                if (edgeType == null) {
                     val timeDiff = kotlin.math.abs(entry1.updatedAt - entry2.updatedAt)
                     val oneHour = 60 * 60 * 1000L
                     if (timeDiff < oneHour) {

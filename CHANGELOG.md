@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.0 — Remove the fake scoped-token feature
+
+### Removed
+- The derived/scoped token UI, badge, lineage list, revocation buttons and
+  HMAC generator. It only enforced a copy counter on the child entry; reveal,
+  session injection, export and composer bypassed it, the “scope” was never
+  read, and no provider accepted the value. Existing child entries remain as
+  ordinary secret entries.
+- Mesh no longer draws “derives from” edges; it uses shared apps, categories and
+  rotation timing instead.
+
+### Verified
+- Audited the remaining Settings entries: every visible switch/slider changes
+  behaviour. No inert setting was left to delete.
+
+### Version
+- `versionCode 8`, `versionName 1.7.0`.
+
 ## 1.6.0 — Navigation fix, brand wordmark and movable add button
 
 ### Added

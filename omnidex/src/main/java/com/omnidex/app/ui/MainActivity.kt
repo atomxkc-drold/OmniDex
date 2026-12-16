@@ -673,21 +673,12 @@ class MainActivity : FragmentActivity() {
                                 },
                                 extras = remember(entry.id) { viewModel.extrasOf(entry) },
                                 onOpenUrl = { handleOpen(it) },
-                                derivedEntries = entries.filter { it.derivedFromId == entry.id },
                                 isComposerEnabled = settings.composerEnabled,
                                 requiresBiometric = requiresBiometric,
                                 policyDeniedReason = decision.reason.takeIf { !decision.allow },
                                 onAuthenticate = { action -> promptPolicyBiometric(action) },
                                 onOpenHistory = { navigate(Screen.History(entry.id)) },
                                 onOpenComposite = { navigate(Screen.Composite(entry.id)) },
-                                onDeriveToken = { label, scope, days, uses ->
-                                    viewModel.deriveToken(entry.id, label, scope, days, uses)
-                                },
-                                onCopyDerived = { child -> copyEntry(child) },
-                                onRevokeDerived = { child ->
-                                    viewModel.deleteEntry(child.id)
-                                    toast("Derived token revoked")
-                                },
                                 onRecheck = {
                                     viewModel.verifyEntry(entry, "", viewModel.extrasOf(entry))
                                 },

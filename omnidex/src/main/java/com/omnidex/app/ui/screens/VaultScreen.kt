@@ -620,15 +620,6 @@ private fun EntryRow(
                             modifier = Modifier.size(13.dp)
                         )
                     }
-                    if (entry.isDerived) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            Icons.Rounded.CallSplit,
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
                     if (entry.burnAfterRead) {
                         Spacer(Modifier.width(6.dp))
                         Icon(

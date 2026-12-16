@@ -5,10 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.omnidex.app.Session
 import com.omnidex.app.crypto.CryptoManager
-import com.omnidex.app.crypto.DeriveParams
 import com.omnidex.app.crypto.KeyStoreManager
 import com.omnidex.app.crypto.PasswordVerifier
-import com.omnidex.app.crypto.TokenDeriver
 import com.omnidex.app.data.AppSettings
 import com.omnidex.app.data.SecurePrefs
 import com.omnidex.app.data.SettingsRepository
@@ -272,7 +270,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeOnce(id: Long): VaultEntry? = repo()?.consumeOnce(id)
 
-    fun getDerivedFor(parentId: Long): List<VaultEntry> = repo()?.getDerivedFor(parentId) ?: emptyList()
 
     /** Decrypts the provider-specific extra fields for an entry. */
     fun extrasOf(entry: VaultEntry): Map<String, String> {
@@ -410,7 +407,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             if (entry.isCanary && settingsRepo.current.canaryEnabled) {
                 CanaryLogger.log(CanaryAccessVector.UI_COPY, entry.id, mapOf("title" to entry.title), appContext)
             }
-            registerDerivedUse(entry)?.let { return it }
         }
         val resolved = if (plaintext.isBlank()) decrypt(entry?.secret.orEmpty(), id) else plaintext
         if (resolved.isBlank()) return "Could not read this credential"
@@ -421,68 +417,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             clearAfterMs = if (settingsRepo.current.clipboardClear) 45_000L else Long.MAX_VALUE
         )
         recordCopy(id)
-        return null
-    }
-
-    private fun registerDerivedUse(entry: VaultEntry): String? {
-        if (!entry.isDerived) return null
-        val params = runCatching {
-            json.decodeFromString<DeriveParams>(entry.derivationMeta.orEmpty())
-        }.getOrNull() ?: return null
-        val now = System.currentTimeMillis()
-        if (params.expiryAt != null && params.expiryAt < now) {
-            return "This derived token has expired"
-        }
-        if (params.maxUses > 0 && params.usedCount >= params.maxUses) {
-            return "This derived token has reached its use limit"
-        }
-        val next = params.copy(usedCount = params.usedCount + 1)
-        repo()?.mutateQuiet(entry.id) { it.copy(derivationMeta = json.encodeToString(next)) }
-        return null
-    }
-
-    /**
-     * Creates a scoped child token from [parentId]. The HMAC value is stored
-     * encrypted like any other entry; only the parameters are readable metadata.
-     */
-    fun deriveToken(
-        parentId: Long,
-        label: String,
-        scope: String,
-        expiryDays: Int,
-        maxUses: Int
-    ): String? {
-        val r = repo() ?: return "Vault is locked"
-        val parent = r.getById(parentId) ?: return "Entry not found"
-        if (!EntryType.from(parent.type).isSecret) return "Only secret entries can be used as a root"
-        val root = r.decryptValue(parent.secret)
-        if (root.isBlank()) return "Could not decrypt the root entry"
-        val expiryAt = if (expiryDays > 0) {
-            System.currentTimeMillis() + TimeUnit.DAYS.toMillis(expiryDays.toLong())
-        } else null
-        val (token, meta) = TokenDeriver.derive(
-            root,
-            DeriveParams(
-                label = label.ifBlank { "scoped" },
-                expiryAt = expiryAt,
-                maxUses = maxUses.coerceAtLeast(0),
-                scope = scope.ifBlank { "read-only" }
-            )
-        )
-        val child = VaultEntry(
-            title = "${parent.title} · ${meta.label}",
-            type = EntryType.SECRET.key,
-            category = parent.category,
-            environment = parent.environment,
-            tags = parent.tags,
-            derivedFromId = parent.id,
-            derivationKind = "hmac-sha256",
-            derivationMeta = json.encodeToString(meta),
-            expiresAt = expiryAt,
-            usage = "Scoped token derived from ${parent.title} (${meta.scope})"
-        )
-        saveEntry(child, token, null) ?: return "Could not store the derived token"
-        AuditLogger.log(appContext, "token_derived", "${parent.title} → ${meta.label}")
         return null
     }
 
@@ -564,22 +498,14 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             usedIds.add(nextId)
             return nextId
         }
-        val idMap = mutableMapOf<Long, Long>()
         val prepared = decoded.map { entry ->
             val id = entry.id
             if (id <= 0L || !usedIds.add(id)) {
-                val replacement = freshId()
-                if (id != 0L) idMap[id] = replacement
-                entry.copy(id = replacement)
+                entry.copy(id = freshId())
             } else {
                 if (id > nextId) nextId = id
                 entry
             }
-        }.map { entry ->
-            val parent = entry.derivedFromId
-            if (parent != null && idMap.containsKey(parent)) {
-                entry.copy(derivedFromId = idMap[parent])
-            } else entry
         }
         r.replaceAll(existing + prepared)
         AuditLogger.log(appContext, "import", "${prepared.size} entries merged")

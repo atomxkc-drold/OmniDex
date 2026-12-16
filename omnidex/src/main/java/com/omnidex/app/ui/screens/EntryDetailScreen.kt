@@ -104,16 +104,12 @@ fun EntryDetailScreen(
     onOpenUrl: (String) -> Unit,
     extras: Map<String, String> = emptyMap(),
     startRevealed: Boolean = false,
-    derivedEntries: List<VaultEntry> = emptyList(),
     isComposerEnabled: Boolean = false,
     requiresBiometric: Boolean = false,
     policyDeniedReason: String? = null,
     onAuthenticate: (onSuccess: () -> Unit) -> Unit = { action -> action() },
     onOpenHistory: () -> Unit = {},
     onOpenComposite: () -> Unit = {},
-    onDeriveToken: (String, String, Int, Int) -> String? = { _, _, _, _ -> null },
-    onCopyDerived: (VaultEntry) -> Unit = {},
-    onRevokeDerived: (VaultEntry) -> Unit = {},
     onRecheck: suspend () -> VerificationReport = {
         VerificationReport(VerificationStatus.UNVERIFIED, emptyList(), false, false, "Not checked")
     },
@@ -128,12 +124,6 @@ fun EntryDetailScreen(
     var confirmRegenerate by remember { mutableStateOf(false) }
     var plaintext by remember(entry.id, entry.secret) { mutableStateOf("") }
     var plaintextLoaded by remember(entry.id, entry.secret) { mutableStateOf(false) }
-    var showDerive by remember { mutableStateOf(false) }
-    var deriveLabel by remember { mutableStateOf("") }
-    var deriveScope by remember { mutableStateOf("read-only") }
-    var deriveDays by remember { mutableStateOf("") }
-    var deriveUses by remember { mutableStateOf("") }
-    var deriveError by remember { mutableStateOf<String?>(null) }
     var rechecking by remember { mutableStateOf(false) }
     var showOverride by remember { mutableStateOf(false) }
     var overrideNote by remember { mutableStateOf("Manually approved") }
@@ -206,7 +196,7 @@ fun EntryDetailScreen(
                 RoundIconButton(Icons.Rounded.Delete, "Delete entry", { confirmDelete = true })
             }
 
-            val canRegenerate = !entry.isDerived && !entry.secretOptional && (
+            val canRegenerate = !entry.secretOptional && (
                 entry.typeValue == EntryType.TOKEN ||
                     entry.typeValue == EntryType.API ||
                     entry.typeValue == EntryType.SECRET
@@ -563,16 +553,6 @@ fun EntryDetailScreen(
                 Spacer(Modifier.height(8.dp))
             }
 
-            if (type.isSecret && !entry.isDerived && !entry.secretOptional) {
-                SettingsRow(
-                    title = "Derive a scoped token",
-                    supporting = "Create a limited child token from this credential",
-                    leading = { Icon(Icons.Rounded.CallSplit, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
-                    onClick = { showDerive = true }
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-
             if (entry.history.isNotEmpty()) {
                 SettingsRow(
                     title = "Version history",
@@ -638,55 +618,6 @@ fun EntryDetailScreen(
                                 flag.remediation?.let {
                                     Spacer(Modifier.height(2.dp))
                                     Text(it, color = colors.textSecondary, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (derivedEntries.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
-                SectionTitle("Derived tokens · ${derivedEntries.size}")
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    derivedEntries.forEach { child ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(rowShape(OmniDexTheme.settings.cornerScale))
-                                .background(colors.row)
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Rounded.CallSplit,
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    child.title,
-                                    color = colors.textPrimary,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                if (child.isExpired()) TagPill("Expired", color = colors.error.copy(alpha = 0.18f))
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "Expires ${expiryLabel(child)} · OmniDex-managed, not provider-issued",
-                                color = colors.textSecondary,
-                                fontSize = 11.sp
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { onCopyDerived(child) }) {
-                                    Text("Copy", color = colors.accent, fontSize = 12.sp)
-                                }
-                                TextButton(onClick = { onRevokeDerived(child) }) {
-                                    Text("Revoke", color = colors.error, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -840,10 +771,6 @@ fun EntryDetailScreen(
                     buildString {
                         append(entry.title.ifBlank { "This entry" })
                         append(" will be removed from the vault. You can undo for a few seconds afterwards.")
-                        if (derivedEntries.isNotEmpty()) {
-                            append("\n\n")
-                            append("${derivedEntries.size} derived token(s) point at this entry and will keep working until revoked.")
-                        }
                         if (entry.isCanary) {
                             append("\n\nThis is a canary tripwire; its events stay in the audit log.")
                         }
@@ -860,76 +787,6 @@ fun EntryDetailScreen(
         )
     }
 
-    if (showDerive) {
-        AlertDialog(
-            onDismissRequest = { showDerive = false },
-            title = { Text("Derive a scoped token") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "The new value is an OmniDex-managed HMAC of this secret. It is not issued by the provider and will not be accepted by their API.",
-                        color = colors.textSecondary,
-                        fontSize = 12.sp
-                    )
-                    ExpressiveTextField(
-                        value = deriveLabel,
-                        onValueChange = { deriveLabel = it },
-                        label = "Label",
-                        placeholder = "ci-deploy"
-                    )
-                    ExpressiveTextField(
-                        value = deriveScope,
-                        onValueChange = { deriveScope = it },
-                        label = "Scope",
-                        placeholder = "read-only"
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ExpressiveTextField(
-                            value = deriveDays,
-                            onValueChange = { deriveDays = it.filter(Char::isDigit) },
-                            label = "Expires in days",
-                            placeholder = "0 = never",
-                            modifier = Modifier.weight(1f),
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                        )
-                        ExpressiveTextField(
-                            value = deriveUses,
-                            onValueChange = { deriveUses = it.filter(Char::isDigit) },
-                            label = "Max copies",
-                            placeholder = "0 = unlimited",
-                            modifier = Modifier.weight(1f),
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                        )
-                    }
-                    deriveError?.let { Text(it, color = colors.error, fontSize = 12.sp) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val error = onDeriveToken(
-                        deriveLabel.ifBlank { "scoped" },
-                        deriveScope.ifBlank { "read-only" },
-                        deriveDays.toIntOrNull() ?: 0,
-                        deriveUses.toIntOrNull() ?: 0
-                    )
-                    if (error == null) {
-                        showDerive = false
-                        deriveError = null
-                        deriveLabel = ""
-                        deriveScope = "read-only"
-                        deriveDays = ""
-                        deriveUses = ""
-                    } else {
-                        deriveError = error
-                    }
-                }) { Text("Create") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDerive = false }) { Text("Cancel") }
-            },
-            containerColor = colors.rowStrong
-        )
-    }
 }
 
 @Composable

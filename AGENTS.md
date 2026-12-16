@@ -48,8 +48,7 @@ The wrapper script may need `sh ./gradlew` on systems without `/usr/bin/env`.
 Working and wired: vault CRUD + undo, biometric unlock, portable encrypted
 export/import (merge on import), sessions with a live dashboard, context
 projection, mesh, canaries + events, linting + health score, time-machine
-history/restore, per-entry access policies, synthetic composer, derived tokens,
-compact rows, app-wide motion with a speed setting, custom wallpapers, bundled
+history/restore, per-entry access policies, synthetic composer, compact rows, app-wide motion with a speed setting, custom wallpapers, bundled
 fonts, saturation and glass transparency, pre-save verification (local format
 rules plus optional live provider checks) with green/amber/red status, no-provider
 and no-key entry modes, a floating add menu, and Insights/Activity/Provider pages.

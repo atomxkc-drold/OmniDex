@@ -185,7 +185,7 @@ fun InsightsScreen(
                             QuickCard(
                                 modifier = Modifier.weight(1f),
                                 title = "Mesh",
-                                value = "${entries.count { it.usedByApps.isNotEmpty() || it.isDerived }}",
+                                value = "${entries.count { it.usedByApps.isNotEmpty() }}",
                                 supporting = "linked credentials",
                                 icon = Icons.Rounded.Security,
                                 onClick = onOpenMesh
