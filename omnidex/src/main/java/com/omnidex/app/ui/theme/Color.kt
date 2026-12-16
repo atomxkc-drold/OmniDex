@@ -196,16 +196,22 @@ data class AppColors(
     companion object {
         fun of(
             scheme: ColorScheme,
-            shading: Float,
-            dark: Boolean
+            dark: Boolean,
+            surfaceTransparency: Float = 0f,
+            vividText: Float = 0f
         ): AppColors {
             val canvas = scheme.background
             val tint = scheme.surfaceTint
             val neutral = if (dark) Color(0xFF2A2733) else Color(0xFFD6CFDF)
-            val strength = (shading * 0.62f).coerceIn(0.25f, 1f)
-            val row = lerp(canvas, if (dark) lerp(neutral, tint, 0.18f) else neutral, strength)
-            val rowStrong = lerp(row, if (dark) Color.White else Color.Black, if (dark) 0.06f else 0.05f)
-            val rowInset = lerp(row, tint, 0.10f)
+            // Surface shading was fixed at 64%; the accent now does most of the tinting.
+            val strength = 0.64f
+            val tintedNeutral = lerp(neutral, tint, if (dark) 0.42f else 0.30f)
+            val rowBase = lerp(canvas, tintedNeutral, strength)
+            val alpha = (1f - surfaceTransparency).coerceIn(0.35f, 1f)
+            val row = rowBase.copy(alpha = alpha)
+            val rowStrong = lerp(rowBase, if (dark) Color.White else Color.Black, if (dark) 0.06f else 0.05f)
+                .copy(alpha = (alpha + 0.14f).coerceAtMost(1f))
+            val rowInset = lerp(rowBase, scheme.primary, 0.16f).copy(alpha = (alpha + 0.04f).coerceAtMost(1f))
             val accent = scheme.primary
             val canvasBottom = canvas
             return AppColors(
@@ -217,15 +223,15 @@ data class AppColors(
                 hairline = lerp(row, scheme.onSurface, 0.10f),
                 accent = accent,
                 onAccent = scheme.onPrimary,
-                accentSoft = lerp(row, accent, 0.16f),
-                textPrimary = scheme.onSurface,
-                textSecondary = scheme.onSurfaceVariant,
+                accentSoft = lerp(rowBase, accent, 0.30f),
+                textPrimary = lerp(scheme.onSurface, accent, vividText.coerceIn(0f, 0.30f)),
+                textSecondary = lerp(scheme.onSurfaceVariant, accent, (vividText * 0.7f).coerceIn(0f, 0.22f)),
                 trackOff = lerp(row, scheme.onSurfaceVariant, 0.22f),
                 knobOff = lerp(row, scheme.onSurfaceVariant, 0.45f),
-                glassTop = scheme.surface.copy(alpha = if (dark) 0.72f else 0.76f),
-                glassBottom = scheme.surface.copy(alpha = if (dark) 0.58f else 0.62f),
-                glassBorder = scheme.onSurface.copy(alpha = if (dark) 0.14f else 0.10f),
-                glassRow = row.copy(alpha = if (dark) 0.74f else 0.66f),
+                glassTop = lerp(scheme.surface, accent, 0.10f).copy(alpha = (if (dark) 0.72f else 0.76f) * alpha),
+                glassBottom = lerp(scheme.surface, accent, 0.14f).copy(alpha = (if (dark) 0.58f else 0.62f) * alpha),
+                glassBorder = scheme.onSurface.copy(alpha = if (dark) 0.16f else 0.12f),
+                glassRow = lerp(rowBase, accent, 0.12f).copy(alpha = (if (dark) 0.80f else 0.74f) * alpha),
                 glassSheen = if (dark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.28f),
                 error = if (dark) Color(0xFFF87171) else Color(0xFFDC2626),
                 warning = if (dark) Color(0xFFFBBF24) else Color(0xFFD97706)

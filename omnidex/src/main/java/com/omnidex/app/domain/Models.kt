@@ -114,6 +114,8 @@ data class VaultEntry(
     val usedBy: String = "",
     val usedByApps: List<String> = emptyList(),
     val secret: String = "",
+    /** True when the user explicitly said this entry has no key/token. */
+    val secretOptional: Boolean = false,
     val generateUrl: String = "",
     val docsUrl: String = "",
     val usage: String = "",

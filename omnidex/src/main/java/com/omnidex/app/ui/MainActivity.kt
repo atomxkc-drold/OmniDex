@@ -35,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
@@ -82,6 +84,10 @@ import com.omnidex.app.ui.screens.EntryDetailScreen
 import com.omnidex.app.ui.screens.ExportScreen
 import com.omnidex.app.ui.screens.HealthReportScreen
 import com.omnidex.app.ui.screens.HistoryScreen
+import com.omnidex.app.ui.screens.InsightsScreen
+import com.omnidex.app.ui.screens.ActivityScreen
+import com.omnidex.app.ui.screens.ProviderSearchScreen
+import com.omnidex.app.ui.screens.ProviderDetailScreen
 import com.omnidex.app.ui.screens.ImportScreen
 import com.omnidex.app.ui.screens.MeshScreen
 import com.omnidex.app.ui.screens.SettingsScreen
@@ -273,6 +279,7 @@ class MainActivity : FragmentActivity() {
         var webUrl by remember { mutableStateOf<String?>(null) }
         var vaultQuery by remember { mutableStateOf("") }
         var confirmReset by remember { mutableStateOf(false) }
+        var showExitConfirm by remember { mutableStateOf(false) }
         var setupError by remember { mutableStateOf<String?>(null) }
         var unlockError by remember { mutableStateOf<String?>(null) }
 
@@ -314,8 +321,18 @@ class MainActivity : FragmentActivity() {
             webUrl = url
         }
 
-        BackHandler(enabled = webUrl != null || backStack.size > 1) {
-            if (webUrl != null) webUrl = null else goBack()
+        BackHandler(enabled = true) {
+            when {
+                showExitConfirm -> showExitConfirm = false
+                webUrl != null -> webUrl = null
+                backStack.size > 1 -> goBack()
+                screen != Screen.Vault -> resetTo(Screen.Vault, animateBack = true)
+                settings.confirmExit -> showExitConfirm = true
+                else -> {
+                    viewModel.lock()
+                    finish()
+                }
+            }
         }
 
         LaunchedEffect(lockState) {
@@ -365,14 +382,17 @@ class MainActivity : FragmentActivity() {
                         items = navItems,
                         selectedKey = when (screen) {
                             is Screen.Categories -> "categories"
+                            is Screen.Insights -> "insights"
+                            is Screen.Activity -> "activity"
                             is Screen.Settings, is Screen.Export, is Screen.Import, Screen.Health -> "settings"
                             else -> "vault"
                         },
                         onSelect = { item ->
                             resetTo(when (item.key) {
                                 "vault" -> Screen.Vault
-                                "add" -> Screen.Add(null)
                                 "categories" -> Screen.Categories
+                                "insights" -> Screen.Insights
+                                "activity" -> Screen.Activity
                                 else -> Screen.Settings
                             })
                         }
@@ -382,7 +402,7 @@ class MainActivity : FragmentActivity() {
                 val projectionEntries by viewModel.projectionEntries.collectAsState()
                 var showSessionSheet by remember { mutableStateOf(false) }
 
-                val tabs = listOf(Screen.Vault, Screen.Categories, Screen.Settings)
+                val tabs = listOf(Screen.Vault, Screen.Categories, Screen.Insights, Screen.Activity, Screen.Settings)
 
                 Box(
                     modifier = Modifier
@@ -458,11 +478,39 @@ class MainActivity : FragmentActivity() {
                         onOpenConsole = { entry ->
                             if (entry.generateUrl.isNotBlank()) handleOpen(entry.generateUrl)
                             else navigate(Screen.Detail(entry.id))
+                        },
+                        onAddType = { type -> navigate(Screen.Add(null, type.key)) },
+                        onSearchProviders = { navigate(Screen.Providers) }
+                    )
+
+                    Screen.Insights -> InsightsScreen(
+                        entries = entries,
+                        onOpenEntry = { navigate(Screen.Detail(it)) },
+                        onOpenHealth = { navigate(Screen.Health) },
+                        onOpenMesh = { navigate(Screen.Mesh) },
+                        bottomBar = bottomBar
+                    )
+
+                    Screen.Activity -> ActivityScreen(bottomBar = bottomBar)
+
+                    Screen.Providers -> ProviderSearchScreen(
+                        onBack = { backTo(Screen.Vault) },
+                        onPickBrand = { brandId ->
+                            if (brandId == null) navigate(Screen.Add(null))
+                            else navigate(Screen.Provider(brandId))
                         }
+                    )
+
+                    is Screen.Provider -> ProviderDetailScreen(
+                        brandId = current.brandId,
+                        onBack = { backTo(Screen.Providers) },
+                        onOpenUrl = { handleOpen(it) },
+                        onAdd = { navigate(Screen.Add(current.brandId)) }
                     )
 
                     Screen.Categories -> CategoriesScreen(
                         entries = entries,
+                        onSearchProviders = { navigate(Screen.Providers) },
                         onOpenCategory = { category ->
                             vaultQuery = category
                             resetTo(Screen.Vault, animateBack = true)
@@ -489,9 +537,10 @@ class MainActivity : FragmentActivity() {
                             viewModel.updateSettings {
                                 it.copy(
                                     accent = com.omnidex.app.ui.theme.AccentPalette.BLUE.key,
-                                    paletteStyle = com.omnidex.app.ui.theme.PaletteStyle.TONAL.key,
                                     paletteSaturation = 1f,
-                                    surfaceShading = 1.4f,
+                                    surfaceTransparency = 0.12f,
+                                    navTransparency = 0.20f,
+                                    confirmExit = true,
                                     wallpaper = "default",
                                     wallpaperDim = 0.18f,
                                     progressiveBlur = true,
@@ -522,6 +571,7 @@ class MainActivity : FragmentActivity() {
                     is Screen.Add -> AddEditScreen(
                         existing = null,
                         initialBrandId = current.brandId,
+                        initialType = current.typeKey,
                         knownTags = settings.knownTags,
                         allEntries = entries,
                         onSave = { entry, secret, extras ->
@@ -770,6 +820,24 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        if (showExitConfirm) {
+            AlertDialog(
+                onDismissRequest = { showExitConfirm = false },
+                title = { Text("Leave OmniDex?") },
+                text = { Text("The vault will lock and this screen closes. You can turn this prompt off in Settings → Interaction.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showExitConfirm = false
+                        viewModel.lock()
+                        finish()
+                    }) { Text("Exit") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExitConfirm = false }) { Text("Stay") }
+                }
+            )
+        }
+
         if (confirmReset) {
             AlertDialog(
                 onDismissRequest = { confirmReset = false },
@@ -822,8 +890,9 @@ class MainActivity : FragmentActivity() {
 
     private val navItems: List<NavItem> = listOf(
         NavItem("vault", "Vault", Icons.Rounded.GridView),
-        NavItem("add", "Add", Icons.Rounded.Add, isAction = true),
-        NavItem("categories", "Categories", Icons.Rounded.Widgets),
+        NavItem("categories", "Groups", Icons.Rounded.Widgets),
+        NavItem("insights", "Insights", Icons.Rounded.Insights),
+        NavItem("activity", "Activity", Icons.Rounded.History),
         NavItem("settings", "Settings", Icons.Rounded.Settings)
     )
 }
@@ -836,10 +905,14 @@ sealed interface Screen {
     data object Import : Screen
     data object Health : Screen
     data object Mesh : Screen
+    data object Insights : Screen
+    data object Activity : Screen
+    data object Providers : Screen
+    data class Provider(val brandId: String) : Screen
     data class History(val entryId: Long) : Screen
     data class Composite(val entryId: Long) : Screen
     data object CanaryEvents : Screen
-    data class Add(val brandId: String?) : Screen
+    data class Add(val brandId: String?, val typeKey: String? = null) : Screen
     data class Detail(val id: Long, val reveal: Boolean = false) : Screen
     data class Edit(val id: Long) : Screen
 }

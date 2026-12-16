@@ -214,7 +214,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         extras: Map<String, String>
     ): VerificationReport {
         val r = repo()
-        val plaintext = typedSecret.ifBlank {
+        val plaintext = if (candidate.secretOptional) "" else typedSecret.ifBlank {
             val stored = if (candidate.id != 0L) r?.getById(candidate.id) else null
             if (stored == null || stored.secret.isBlank()) "" else r?.decryptValue(stored.secret).orEmpty()
         }
@@ -289,7 +289,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     ): VaultEntry? {
         val r = repo() ?: return null
         val secretBlob = when {
-            !plaintextSecret.isNullOrBlank() -> r.encryptValue(plaintextSecret)
+            // NULL means "leave the stored value alone"; an explicit empty
+            // string clears it (used by the no-key/token option).
+            plaintextSecret != null -> r.encryptValue(plaintextSecret)
             else -> entry.secret
         }
         val extrasBlob = when {

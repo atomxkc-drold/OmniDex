@@ -1,5 +1,56 @@
 # Changelog
 
+## 1.5.0 — Provider guide pages
+
+### Added
+- **Provider detail page** with a plain-language description of the service,
+  what credential it issues, step-by-step instructions for getting it, security
+  notes and official console/docs links. An “Add a {provider} entry” button
+  starts the editor pre-pointed at that provider.
+- The provider directory now opens the guide instead of adding immediately;
+  “No provider” still starts a free-form entry.
+- Curated guides for OpenAI, Anthropic, Gemini, GitHub, AWS, Stripe, Slack,
+  Discord, Spotify, Supabase, Firebase, Vercel, Cloudflare, Twilio, Hugging
+  Face, OpenRouter, Figma, Notion, MongoDB, PayPal, Telegram, Groq, DeepSeek,
+  Mistral, Cohere, xAI, n8n and OpenStreetMap; other providers get a
+  category-aware guide generated from their catalog metadata.
+
+### Version
+- `versionCode 6`, `versionName 1.5.0`.
+
+## 1.4.0 — Floating add, glass pages and no-provider entries
+
+### Added
+- **“No provider” and “No key or token”** in the editor. Tapping No provider hides
+  the provider/variant/extra fields; No key/token hides the secret field and
+  marks the entry as intentionally secret-free (copy/reveal hidden).
+- **Provider extra fields are now rendered** (AWS secret key, Slack app ID,
+  Twilio Account SID, etc.), so provider profiles are actually usable.
+- **Circular floating add button** in the bottom-right, styled like the nav
+  glass. It expands upward into New API key, Token, Secret, Note, Link, AI
+  context and Search providers.
+- **Provider directory page** with search, category chips, “No provider” and a
+  direct add action; reachable from the FAB and Categories.
+- **Insights page** (verification score, expiring, canaries, categories, top
+  providers, recent entries) and **Activity page** (filterable audit trail).
+- Navigation now has five tabs: Vault, Categories, Insights, Activity, Settings.
+- **Exit confirmation** setting; back button/gesture asks before closing OmniDex.
+- **Surface transparency** and **navigation transparency** sliders.
+- Dark default wallpaper rebuilt from the supplied olive-black image.
+
+### Changed
+- Removed Palette style entirely. The saturation slider now runs 50–250% and
+  also tints text toward the accent at high values, so light and dark themes can
+  be pushed very saturated.
+- Accent changes now repaint more of the app: tinted rows, stronger accent wash,
+  tinted glass, nav and softer fills.
+- Surface shading is fixed at 64%; its slider is gone.
+- Top-right + button removed; add lives in the floating glass button.
+- Saturation reset/transparency reset included in Reset appearance.
+
+### Version
+- `versionCode 5`, `versionName 1.4.0`.
+
 ## 1.3.0 — Verification, wallpapers and honest settings
 
 ### Added

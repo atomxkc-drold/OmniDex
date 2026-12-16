@@ -213,6 +213,9 @@ object CredentialVerifier {
 
     private fun contentCheck(entry: VaultEntry, plaintext: String, type: EntryType): VerificationCheck {
         val value = plaintext.trim()
+        if (entry.secretOptional && value.isBlank()) {
+            return VerificationCheck("content", "Value", CheckStatus.PASS, "No key/token by choice")
+        }
         return when {
             type == EntryType.LINK || type == EntryType.MODULE -> {
                 val ok = runCatching { URL(value) }.isSuccess && value.startsWith("http")
@@ -244,6 +247,7 @@ object CredentialVerifier {
 
     /** Cheap provider-specific shape checks; only flags a clear mismatch. */
     private fun formatCheck(entry: VaultEntry, value: String): VerificationCheck? {
+        if (entry.secretOptional) return null
         val v = value.trim()
         if (v.isBlank()) return null
         val (ok, hint) = when (entry.brandId) {
@@ -294,7 +298,7 @@ object CredentialVerifier {
     }
 
     private fun hygieneCheck(entry: VaultEntry, value: String): VerificationCheck? {
-        if (!EntryType.from(entry.type).isSecret) return null
+        if (entry.secretOptional || !EntryType.from(entry.type).isSecret) return null
         val flags = CredentialLinter.lint(entry, value)
         val critical = flags.filter { it.severity == Severity.CRITICAL }
         if (critical.isNotEmpty()) {
@@ -325,7 +329,7 @@ object CredentialVerifier {
     }
 
     private fun liveSpec(entry: VaultEntry, secret: String, extras: Map<String, String>): VerifyRequest? {
-        if (entry.isCanary) return null
+        if (entry.isCanary || entry.secretOptional) return null
         if (secret.isBlank() || secret.trimStart().startsWith("{")) return null
         // Client secrets, publishable keys and webhook URLs are not bearer tokens.
         if (entry.variant.contains("OAuth", ignoreCase = true)) return null

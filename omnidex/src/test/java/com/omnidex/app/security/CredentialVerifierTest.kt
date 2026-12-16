@@ -88,6 +88,22 @@ class CredentialVerifierTest {
     }
 
     @Test
+    fun noSecretByChoiceIsVerifiedLocally() = runBlocking {
+        val candidate = VaultEntry(
+            id = 2,
+            title = "Console only",
+            brandId = "openai",
+            type = EntryType.API.key,
+            secret = "",
+            secretOptional = true,
+            updatedAt = System.currentTimeMillis()
+        )
+        val report = CredentialVerifier.verify(candidate, "", emptyMap(), true, StubTransport(200))
+        assertEquals(VerificationStatus.VERIFIED, report.status)
+        assertFalse(report.liveAttempted)
+    }
+
+    @Test
     fun placeholderSecretFails() = runBlocking {
         val (candidate, extras) = entry(secret = "your_key_here")
         val report = CredentialVerifier.verify(candidate, candidate.secret, extras, false, StubTransport(200))

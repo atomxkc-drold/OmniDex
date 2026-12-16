@@ -85,6 +85,7 @@ import com.omnidex.app.ui.components.BrandTile
 import com.omnidex.app.ui.components.ChipRow
 import com.omnidex.app.ui.components.DropdownRow
 import com.omnidex.app.ui.components.ErrorLine
+import com.omnidex.app.ui.components.ExpressiveSwitch
 import com.omnidex.app.ui.components.ExpressiveSegmented
 import com.omnidex.app.ui.components.ExpressiveTextField
 import com.omnidex.app.ui.components.PrimaryButton
@@ -105,6 +106,7 @@ import java.util.Locale
 fun AddEditScreen(
     existing: VaultEntry?,
     initialBrandId: String? = null,
+    initialType: String? = null,
     knownTags: List<String> = emptyList(),
     existingExtras: Map<String, String> = emptyMap(),
     existingPlainSecret: String = "",
@@ -121,7 +123,9 @@ fun AddEditScreen(
     var usedByApps by remember(existing?.id) { mutableStateOf(existing?.usedByApps ?: emptyList()) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var brandId by remember(existing?.id) { mutableStateOf(existing?.brandId ?: initialBrandId ?: "") }
-    var type by remember(existing?.id) { mutableStateOf(EntryType.from(existing?.type)) }
+    var type by remember(existing?.id) {
+        mutableStateOf(initialType?.let { EntryType.from(it) } ?: EntryType.from(existing?.type))
+    }
     var variant by remember(existing?.id) {
         mutableStateOf(
             existing?.variant
@@ -133,6 +137,9 @@ fun AddEditScreen(
     var account by remember(existing?.id) { mutableStateOf(existing?.account ?: "") }
     var usedBy by remember(existing?.id) { mutableStateOf(existing?.usedBy ?: "") }
     var secret by remember(existing?.id) { mutableStateOf(existingPlainSecret) }
+    var noSecret by remember(existing?.id) {
+        mutableStateOf(existing?.secretOptional ?: (existing != null && existing.secret.isBlank()))
+    }
     var generateUrl by remember(existing?.id) {
         mutableStateOf(existing?.generateUrl ?: BrandCatalog.consoleFor(initialBrandId ?: "") ?: "")
     }
@@ -223,7 +230,9 @@ fun AddEditScreen(
     val recommendedTypes = remember(brandId, category, variant, existing?.type) {
         val allowed = ServiceProfiles.typesFor(brandId, category, variant)
         val current = existing?.let { EntryType.from(it.type) }
-        if (current != null && current !in allowed) (allowed + current).distinct() else allowed
+        val forced = initialType?.let { EntryType.from(it) }
+        val extras = listOfNotNull(current, forced).filter { it !in allowed }
+        if (extras.isEmpty()) allowed else (allowed + extras).distinct()
     }
     val typeOptions = if (showAllTypes) EntryType.editorOrder else recommendedTypes
     LaunchedEffect(typeOptions) {
@@ -355,9 +364,9 @@ fun AddEditScreen(
                         modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
                     )
                     SettingsRow(
-                        leading = { BrandTile(brandId, title.ifBlank { "Custom" }, size = 34.dp) },
-                        title = BrandCatalog.by(brandId)?.name ?: "Custom provider",
-                        supporting = BrandCatalog.by(brandId)?.category ?: "No logo · monogram tile",
+                        leading = { BrandTile(brandId, title.ifBlank { "No provider" }, size = 34.dp) },
+                        title = BrandCatalog.by(brandId)?.name ?: "No provider",
+                        supporting = BrandCatalog.by(brandId)?.category ?: "Provider details hidden for this entry",
                         trailing = {
                             Text(
                                 if (pickerOpen) "Close" else "Change",
@@ -391,9 +400,9 @@ fun AddEditScreen(
                                         .padding(vertical = 10.dp, horizontal = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    BrandTile("", "Custom", size = 34.dp)
+                                    BrandTile("", "None", size = 34.dp)
                                     Spacer(Modifier.height(6.dp))
-                                    Text("Custom", color = colors.textSecondary, fontSize = 10.sp)
+                                    Text("No provider", color = colors.textSecondary, fontSize = 10.sp)
                                 }
                             }
                             items(brands, key = { it.id }) { brand ->
@@ -445,7 +454,7 @@ fun AddEditScreen(
                 }
             }
 
-            if (variants.isNotEmpty()) {
+            if (brandId.isNotBlank() && variants.isNotEmpty()) {
                 item {
                     Column {
                         Text(
@@ -477,7 +486,48 @@ fun AddEditScreen(
                 }
             }
 
+            if (brandId.isNotBlank() && extraFields.isNotEmpty()) {
+                item {
+                    Column {
+                        Text(
+                            "Provider fields · ${BrandCatalog.by(brandId)?.name ?: "provider"}",
+                            color = colors.textSecondary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+                        )
+                        for (field in extraFields) {
+                            ExpressiveTextField(
+                                value = extras[field.key] ?: "",
+                                onValueChange = { value ->
+                                    extras = if (value.isBlank()) extras - field.key else extras + (field.key to value)
+                                },
+                                label = field.label,
+                                placeholder = field.placeholder,
+                                isSecret = field.secret
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
+            }
+
             item {
+                SettingsRow(
+                    title = "No key or token",
+                    supporting = "Store this entry without a secret — notes, links or provider details only",
+                    trailing = {
+                        ExpressiveSwitch(
+                            checked = noSecret,
+                            onCheckedChange = { value ->
+                                noSecret = value
+                                if (value) secret = ""
+                            }
+                        )
+                    }
+                )
+            }
+
+            if (!noSecret) item {
                 ExpressiveTextField(
                     value = secret,
                     onValueChange = { if (it.length < 8000) secret = it },
@@ -830,12 +880,13 @@ fun AddEditScreen(
                                 fileNameHint = fileNameHint.takeIf { it.isNotBlank() },
                                 isTemplate = isTemplate,
                                 burnAfterRead = burnAfterRead,
+                                secretOptional = noSecret,
                                 policy = policies,
                                 compositeTemplate = if (type == EntryType.COMPOSITE) compositeTemplate else "",
                                 compositeBindings = if (type == EntryType.COMPOSITE) compositeBindings else emptyMap()
                             )
                             pendingEntry = entry
-                            pendingSecret = secret.takeIf { it.isNotBlank() }
+                            pendingSecret = if (noSecret) "" else secret.takeIf { it.isNotBlank() }
                             pendingExtras = extras.filterValues { it.isNotBlank() }
                         }
                     }

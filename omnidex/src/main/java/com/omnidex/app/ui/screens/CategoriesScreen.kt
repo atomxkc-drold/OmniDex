@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -48,6 +49,7 @@ import com.omnidex.app.ui.brand.BrandCatalog
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.BrandTile
 import com.omnidex.app.ui.components.ChipRow
+import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.ScreenHeader
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.rowShape
@@ -59,7 +61,8 @@ fun CategoriesScreen(
     entries: List<VaultEntry>,
     onOpenCategory: (String) -> Unit,
     onOpenProvider: (String) -> Unit,
-    bottomBar: @Composable () -> Unit
+    bottomBar: @Composable () -> Unit,
+    onSearchProviders: () -> Unit = {}
 ) {
     val colors = OmniDexTheme.colors
     val byCategory = entries.groupBy { it.category.ifBlank { EntryCategories.OTHER } }
@@ -75,7 +78,15 @@ fun CategoriesScreen(
                 item {
                     ScreenHeader(
                         title = "Categories",
-                        subtitle = "${entries.size} items · ${BrandCatalog.categories.size} groups"
+                        subtitle = "${entries.size} items · ${BrandCatalog.categories.size} groups",
+                        trailing = {
+                            RoundIconButton(
+                                icon = Icons.Rounded.Search,
+                                contentDescription = "Search providers",
+                                onClick = onSearchProviders,
+                                tint = colors.accent
+                            )
+                        }
                     )
                     Spacer(Modifier.height(6.dp))
                 }

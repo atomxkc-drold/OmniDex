@@ -44,8 +44,15 @@ observe the UI.
   inside the envelope, so they restore on a new install; imports merge.
 - App-wide motion: spring presses, sliding navigation capsule, staggered
   entrances, animated counters and a scrambling secret reveal.
-- Bundled Inter, Manrope, Lora and JetBrains Mono, a palette-saturation slider,
-  and light/dark default wallpapers plus a custom wallpaper picker.
+- Bundled Inter, Manrope, Lora and JetBrains Mono, a 50–250% saturation slider,
+  light/dark default wallpapers plus a custom picker, and surface/navigation
+  transparency controls.
+- “No provider” and “No key/token” entry modes for notes, bookmarks and
+  provider-reference records.
+- Glass pages: Insights dashboard, Activity audit trail and a searchable
+  provider directory. Adding lives in a circular floating glass button.
+- Provider guide pages explain what each service is, what credential it issues,
+  how to get it, and link to the official console and docs.
 - Pre-save verification: local format/metadata checks and optional live provider
   tests, with a green checkmark for fully verified entries, an amber shield for
   manual overrides, and a red warning for failed checks.

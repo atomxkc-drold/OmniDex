@@ -206,7 +206,7 @@ fun EntryDetailScreen(
                 RoundIconButton(Icons.Rounded.Delete, "Delete entry", { confirmDelete = true })
             }
 
-            val canRegenerate = !entry.isDerived && (
+            val canRegenerate = !entry.isDerived && !entry.secretOptional && (
                 entry.typeValue == EntryType.TOKEN ||
                     entry.typeValue == EntryType.API ||
                     entry.typeValue == EntryType.SECRET
@@ -284,15 +284,38 @@ fun EntryDetailScreen(
             }
 
             Spacer(Modifier.height(18.dp))
-            ValueCard(
-                type = type,
-                value = plaintext,
-                loaded = plaintextLoaded,
-                revealed = revealed,
-                consumed = entry.isConsumed,
-                onReveal = { requestReveal() },
-                onCopy = onCopy
-            )
+            if (entry.secretOptional) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                        .background(colors.row)
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.Security,
+                        contentDescription = null,
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("No key or token", color = colors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("This entry stores provider details only.", color = colors.textSecondary, fontSize = 11.sp)
+                    }
+                }
+            } else {
+                ValueCard(
+                    type = type,
+                    value = plaintext,
+                    loaded = plaintextLoaded,
+                    revealed = revealed,
+                    consumed = entry.isConsumed,
+                    onReveal = { requestReveal() },
+                    onCopy = onCopy
+                )
+            }
 
             policyDeniedReason?.let { reason ->
                 Spacer(Modifier.height(8.dp))
@@ -540,7 +563,7 @@ fun EntryDetailScreen(
                 Spacer(Modifier.height(8.dp))
             }
 
-            if (type.isSecret && !entry.isDerived) {
+            if (type.isSecret && !entry.isDerived && !entry.secretOptional) {
                 SettingsRow(
                     title = "Derive a scoped token",
                     supporting = "Create a limited child token from this credential",

@@ -50,8 +50,9 @@ export/import (merge on import), sessions with a live dashboard, context
 projection, mesh, canaries + events, linting + health score, time-machine
 history/restore, per-entry access policies, synthetic composer, derived tokens,
 compact rows, app-wide motion with a speed setting, custom wallpapers, bundled
-fonts, palette saturation, and pre-save verification (local format rules plus
-optional live provider checks) with green/amber/red status in the vault.
+fonts, saturation and glass transparency, pre-save verification (local format
+rules plus optional live provider checks) with green/amber/red status, no-provider
+and no-key entry modes, a floating add menu, and Insights/Activity/Provider pages.
 
 Intentionally absent: QR/NFC air-gapped transfer (the old placeholder was
 removed); cloud sync.

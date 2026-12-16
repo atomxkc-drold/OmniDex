@@ -96,6 +96,20 @@ fun AppBackground(
                 modifier = Modifier.fillMaxSize()
             )
         }
+        // Accent wash: changing the app colour visibly repaints the whole app.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            colors.accent.copy(alpha = 0.12f),
+                            Color.Transparent,
+                            colors.accent.copy(alpha = 0.08f)
+                        )
+                    )
+                )
+        )
         // Readability scrim: light walls need more, dark walls less.
         val scrim = (settings.wallpaperDim + if (dark) 0f else 0.04f).coerceIn(0f, 0.65f)
         Box(
@@ -344,18 +358,22 @@ fun NestedRow(
 fun GlassSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 32.dp,
+    transparency: Float = 0f,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = OmniDexTheme.colors
     val settings = OmniDexTheme.settings
+    val alpha = (1f - transparency).coerceIn(0.3f, 1f)
+    val top = if (settings.reduceEffects) colors.row else colors.glassTop
+    val bottom = if (settings.reduceEffects) colors.row else colors.glassBottom
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(cornerRadius))
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        if (settings.reduceEffects) colors.row else colors.glassTop,
-                        if (settings.reduceEffects) colors.row else colors.glassBottom
+                        top.copy(alpha = top.alpha * alpha),
+                        bottom.copy(alpha = bottom.alpha * alpha)
                     )
                 )
             )

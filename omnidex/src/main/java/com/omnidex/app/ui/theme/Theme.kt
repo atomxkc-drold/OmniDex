@@ -53,20 +53,19 @@ fun OmniDexTheme(
     }
 
     val accent = AccentPalette.from(settings.accent)
-    val style = PaletteStyle.from(settings.paletteStyle)
-
-    val scheme = remember(accent, style, dark, settings.pureBlack, dynamicSeed, settings.paletteSaturation) {
+    val scheme = remember(accent, dark, settings.pureBlack, dynamicSeed, settings.paletteSaturation) {
         Palette.scheme(
             accent = accent,
-            style = style,
+            style = PaletteStyle.TONAL,
             dark = dark,
             pureBlack = settings.pureBlack,
             dynamicSeed = dynamicSeed,
             saturation = settings.paletteSaturation
         )
     }
-    val colors = remember(scheme, settings.surfaceShading, dark) {
-        AppColors.of(scheme, settings.surfaceShading, dark)
+    val vividText = (((settings.paletteSaturation - 1f) / 1.5f).coerceIn(0f, 1f)) * 0.30f
+    val colors = remember(scheme, dark, settings.surfaceTransparency, vividText) {
+        AppColors.of(scheme, dark, settings.surfaceTransparency, vividText)
     }
 
     val baseDensity = LocalDensity.current

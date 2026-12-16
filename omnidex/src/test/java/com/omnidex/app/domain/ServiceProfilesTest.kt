@@ -31,6 +31,12 @@ class ServiceProfilesTest {
     }
 
     @Test
+    fun apiOnlyProvidersHideTokenAndSecretTypes() {
+        assertEquals(listOf(EntryType.API), ServiceProfiles.typesFor("deepseek", EntryCategories.AI, ""))
+        assertEquals(listOf(EntryType.API), ServiceProfiles.typesFor("groq", EntryCategories.AI, ""))
+    }
+
+    @Test
     fun blankProviderUsesCommonSet() {
         val types = ServiceProfiles.typesFor("", EntryCategories.OTHER, "")
         assertEquals(ServiceProfiles.commonTypes, types)

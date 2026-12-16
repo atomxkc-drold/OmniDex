@@ -85,7 +85,8 @@ fun BottomPillNav(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 18.dp),
-        cornerRadius = 34.dp
+        cornerRadius = 34.dp,
+        transparency = OmniDexTheme.settings.navTransparency
     ) {
         BoxWithConstraints(
             modifier = Modifier

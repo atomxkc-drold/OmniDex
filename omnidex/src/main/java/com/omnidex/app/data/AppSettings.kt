@@ -1,7 +1,6 @@
 package com.omnidex.app.data
 
 import com.omnidex.app.ui.theme.AccentPalette
-import com.omnidex.app.ui.theme.PaletteStyle
 import kotlinx.serialization.Serializable
 
 /**
@@ -13,9 +12,9 @@ data class AppSettings(
     val themeMode: String = "system",
     val pureBlack: Boolean = false,
     val accent: String = AccentPalette.BLUE.key,
-    val paletteStyle: String = PaletteStyle.TONAL.key,
     val paletteSaturation: Float = 1f,
-    val surfaceShading: Float = 1.4f,
+    val surfaceTransparency: Float = 0.12f,
+    val navTransparency: Float = 0.20f,
     val wallpaper: String = "default",
     val wallpaperDim: Float = 0.18f,
     val wallpaperRevision: Long = 0L,
@@ -26,6 +25,7 @@ data class AppSettings(
     val uiScale: Float = 0.9f,
     val cornerScale: Float = 1.5f,
     val animationScale: Float = 1f,
+    val confirmExit: Boolean = true,
     val tactile: Boolean = true,
     val rightSwipe: String = SwipeAction.COPY.key,
     val leftSwipe: String = SwipeAction.DELETE.key,

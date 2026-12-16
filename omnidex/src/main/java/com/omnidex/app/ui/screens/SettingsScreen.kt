@@ -214,38 +214,29 @@ fun SettingsScreen(
                             }
                         }
 
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(26.dp))
-                                .background(colors.row)
-                                .padding(horizontal = 16.dp, vertical = 14.dp)
-                        ) {
-                            Text("Palette style", color = colors.textSecondary, fontSize = 13.sp)
-                            Spacer(Modifier.height(12.dp))
-                            ChipRow(
-                                options = PaletteStyle.entries,
-                                selected = PaletteStyle.from(settings.paletteStyle),
-                                label = { it.label },
-                                onSelect = { style -> onUpdate { it.copy(paletteStyle = style.key) } }
-                            )
-                        }
                         SliderRow(
                             title = "Color saturation",
                             valueLabel = "${(settings.paletteSaturation * 100).toInt()}%",
-                            supporting = "Boosts accent and selection colour. Vibrant already starts punchier.",
+                            supporting = "Push accents to full saturation on light or dark. Lower it if it is too loud.",
                             value = settings.paletteSaturation,
-                            range = 0.7f..1.8f,
+                            range = 0.5f..2.5f,
                             onChange = { value -> onUpdate { it.copy(paletteSaturation = value) } }
                         )
-
                         SliderRow(
-                            title = "Surface shading",
-                            valueLabel = "${(settings.surfaceShading * 100).toInt()}%",
-                            supporting = "Adjust how strongly theme colors tint cards and surfaces.",
-                            value = settings.surfaceShading,
-                            range = 0.6f..2.0f,
-                            onChange = { value -> onUpdate { it.copy(surfaceShading = value) } }
+                            title = "Surface transparency",
+                            valueLabel = "${(settings.surfaceTransparency * 100).toInt()}%",
+                            supporting = "Makes cards and rows reveal the wallpaper underneath.",
+                            value = settings.surfaceTransparency,
+                            range = 0f..0.6f,
+                            onChange = { value -> onUpdate { it.copy(surfaceTransparency = value) } }
+                        )
+                        SliderRow(
+                            title = "Navigation transparency",
+                            valueLabel = "${(settings.navTransparency * 100).toInt()}%",
+                            supporting = "Glass opacity of the bottom navigation and floating controls.",
+                            value = settings.navTransparency,
+                            range = 0f..0.7f,
+                            onChange = { value -> onUpdate { it.copy(navTransparency = value) } }
                         )
 
                         WallpaperCard(settings, onUpdate)
@@ -388,6 +379,16 @@ fun SettingsScreen(
                             value = settings.animationScale,
                             range = 0.5f..1.5f,
                             onChange = { value -> onUpdate { it.copy(animationScale = value) } }
+                        )
+                        SettingsRow(
+                            title = "Confirm before exiting",
+                            supporting = "Ask before the back button closes OmniDex",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.confirmExit,
+                                    onCheckedChange = { value -> onUpdate { it.copy(confirmExit = value) } }
+                                )
+                            }
                         )
                         SettingsRow {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
