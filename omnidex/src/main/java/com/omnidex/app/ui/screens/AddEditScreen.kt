@@ -582,7 +582,7 @@ fun AddEditScreen(
                     monospace = true,
                     singleLine = false,
                     minHeight = 96,
-                    trailing = if (type.isSecret) {
+                    trailing = if (type == EntryType.TOKEN || type == EntryType.API) {
                         {
                             val createUrl = generateUrl.ifBlank {
                                 BrandCatalog.by(brandId)?.consoleUrl.orEmpty()
