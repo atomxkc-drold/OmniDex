@@ -31,11 +31,23 @@ object CustomLogos {
 
     fun fileFor(context: Context, brandId: String): File? {
         if (!isCustom(brandId)) return null
-        val file = File(dir(context), brandId.removePrefix(PREFIX))
-        return if (file.exists()) file else null
+        val name = brandId.removePrefix(PREFIX)
+        // Imported entries can carry an arbitrary brandId. Never let that
+        // escape the custom_logos directory.
+        if (name.isBlank() || name.contains('/') || name.contains('\\') || name.contains("..")) {
+            return null
+        }
+        val base = dir(context).canonicalFile
+        val file = File(base, name).canonicalFile
+        if (file.parentFile != base) return null
+        return if (file.exists() && file.isFile) file else null
     }
 
     fun delete(context: Context, brandId: String) {
         runCatching { fileFor(context, brandId)?.delete() }
+    }
+
+    fun clear(context: Context) {
+        runCatching { dir(context).deleteRecursively() }
     }
 }

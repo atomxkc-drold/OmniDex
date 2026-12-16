@@ -37,6 +37,11 @@ The wrapper script may need `sh ./gradlew` on systems without `/usr/bin/env`.
   after the user taps Verify.
 - **No plaintext at rest.** Secrets, extras and snapshots are encrypted with
   the master key. Generated composite artifacts are copied, never stored.
+- **Policies gate every export path.** Verification network calls, sessions,
+  composer rendering and backup export must honour access policies, including
+  biometric requirements; never silently bypass them.
+- **Viewer stays web-only.** The in-app WebView must allow http(s) only, keep
+  JavaScript off, and clear cookies/site data unless the user opted in.
 - **No global decrypted secrets.** Clear decrypted values when they are no
   longer displayed; keep the master key only in `Session`.
 - **No fake crypto.** Do not ship placeholders that claim to be encryption.

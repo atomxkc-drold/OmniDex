@@ -59,6 +59,16 @@ class ExportManagerTest {
     }
 
     @Test
+    fun legacyEnvelopeWithoutIterationsStillImports() {
+        val passphrase = "backup-passphrase"
+        val envelope = ExportManager.export(vaultJson, passphrase)
+        // Envelopes written before 1.11 omitted the iteration count and used 150k.
+        val legacy = envelope.replace(Regex(",\"iterations\":\\d+"), "")
+        val parsed = json.decodeFromString<ExportManager.Envelope>(legacy)
+        assertEquals(150_000, parsed.iterations)
+    }
+
+    @Test
     fun wrongPassphraseReturnsNull() {
         val envelope = ExportManager.export(vaultJson, "correct-passphrase")
         assertNull(ExportManager.import(envelope, "wrong-passphrase"))

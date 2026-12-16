@@ -30,9 +30,12 @@ object AccessPolicyEngine {
             return AccessDecision(true)
         }
         
-        // Check cache
+        // Time windows change minute to minute, so never serve them from cache.
+        val timeSensitive = entry.policy.any {
+            it.enabled && it.type == AccessPolicyType.TIME_WINDOW
+        }
         val cached = cache[entry.id]
-        if (cached != null && System.currentTimeMillis() - cached.first < CACHE_TTL) {
+        if (!timeSensitive && cached != null && System.currentTimeMillis() - cached.first < CACHE_TTL) {
             return cached.second
         }
         
@@ -107,7 +110,7 @@ object AccessPolicyEngine {
         val allow = decisions.all { it }
         val reason = if (!allow) reasons.joinToString("; ") else ""
         val decision = AccessDecision(allow, reason, actions.distinct())
-        cache[entry.id] = Pair(System.currentTimeMillis(), decision)
+        if (!timeSensitive) cache[entry.id] = Pair(System.currentTimeMillis(), decision)
         return decision
     }
     

@@ -113,6 +113,11 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(settings.allowScreenshots) {
                 applyScreenSecurity(settings.allowScreenshots)
             }
+            LaunchedEffect(settings.saveWebData) {
+                if (!settings.saveWebData) {
+                    com.omnidex.app.security.WebDataCleaner.clear(this@MainActivity)
+                }
+            }
             OmniDexTheme(settings) {
                 val lockState by viewModel.lockState.collectAsStateWithLifecycle()
                 AppRoot(
@@ -317,6 +322,12 @@ class MainActivity : FragmentActivity() {
         }
 
         fun handleOpen(url: String) {
+            val parsed = runCatching { Uri.parse(url) }.getOrNull()
+            val scheme = parsed?.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") {
+                toast("Blocked a non-web link")
+                return
+            }
             // Console/docs links always open inside the app viewer.
             webUrl = url
         }
@@ -610,8 +621,14 @@ class MainActivity : FragmentActivity() {
                                 existingPlainSecret = remember(entry.id, entry.secret) {
                                     // Only non-secret types are prefilled; secret values stay
                                     // masked and are kept untouched unless the user types a new one.
-                                    if (com.omnidex.app.domain.EntryType.from(entry.type).isSecret) ""
-                                    else viewModel.decrypt(entry.secret, entry.id)
+                                    if (com.omnidex.app.domain.EntryType.from(entry.type).isSecret) {
+                                        ""
+                                    } else {
+                                        val decision = viewModel.evaluatePolicy(entry)
+                                        val biometric = AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in
+                                            decision.requiredActions
+                                        if (!decision.allow || biometric) "" else viewModel.decrypt(entry.secret, entry.id)
+                                    }
                                 },
                                 onSave = { updated, secret, extras ->
                                     viewModel.saveEntry(updated, secret, extras)
@@ -853,15 +870,65 @@ class MainActivity : FragmentActivity() {
 
     @Composable
     private fun WebOverlay(url: String, onClose: () -> Unit) {
+        val saveWebData = OmniDexTheme.settings.saveWebData
         Box(Modifier.fillMaxSize()) {
             AndroidView(
                 factory = { context ->
                     WebView(context).apply {
-                        webViewClient = WebViewClient()
                         settings.javaScriptEnabled = false
+                        settings.domStorageEnabled = saveWebData
+                        settings.databaseEnabled = saveWebData
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.allowFileAccessFromFileURLs = false
+                        settings.allowUniversalAccessFromFileURLs = false
+                        settings.setSupportMultipleWindows(false)
+                        settings.setGeolocationEnabled(false)
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.cacheMode = if (saveWebData) {
+                            android.webkit.WebSettings.LOAD_DEFAULT
+                        } else {
+                            android.webkit.WebSettings.LOAD_NO_CACHE
+                        }
+                        val cookieManager = android.webkit.CookieManager.getInstance()
+                        cookieManager.setAcceptCookie(saveWebData)
+                        cookieManager.setAcceptThirdPartyCookies(this, false)
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, target: String): Boolean {
+                                val scheme = runCatching { android.net.Uri.parse(target).scheme }.getOrNull()?.lowercase()
+                                return scheme != "http" && scheme != "https"
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView,
+                                request: android.webkit.WebResourceRequest
+                            ): Boolean {
+                                val scheme = request.url.scheme?.lowercase()
+                                return scheme != "http" && scheme != "https"
+                            }
+
+                            override fun onPageFinished(view: WebView, url: String) {
+                                if (saveWebData) {
+                                    android.webkit.CookieManager.getInstance().flush()
+                                }
+                            }
+                        }
                         setBackgroundColor(android.graphics.Color.WHITE)
                         loadUrl(url)
                     }
+                },
+                onRelease = { view ->
+                    if (saveWebData) {
+                        com.omnidex.app.security.WebDataCleaner.flush()
+                    } else {
+                        view.clearCache(true)
+                        view.clearHistory()
+                        view.clearFormData()
+                        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                        android.webkit.CookieManager.getInstance().flush()
+                        android.webkit.WebStorage.getInstance().deleteAllData()
+                    }
+                    runCatching { view.destroy() }
                 },
                 modifier = Modifier.fillMaxSize()
             )

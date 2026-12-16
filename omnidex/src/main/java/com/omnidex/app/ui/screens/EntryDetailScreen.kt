@@ -152,7 +152,7 @@ fun EntryDetailScreen(
         if (requiresBiometric) onAuthenticate(show) else show()
     }
 
-    if (!type.isSecret) {
+    if (!type.isSecret && policyDeniedReason == null && !requiresBiometric) {
         LaunchedEffect(entry.id, entry.secret) { loadPlaintext() }
     }
 
@@ -293,6 +293,7 @@ fun EntryDetailScreen(
                     loaded = plaintextLoaded,
                     revealed = revealed,
                     consumed = entry.isConsumed,
+                    protected = requiresBiometric || policyDeniedReason != null,
                     onReveal = { requestReveal() },
                     onCopy = onCopy
                 )
@@ -738,6 +739,7 @@ private fun ValueCard(
     loaded: Boolean,
     revealed: Boolean,
     consumed: Boolean = false,
+    protected: Boolean = false,
     onReveal: () -> Unit,
     onCopy: () -> Boolean
 ) {
@@ -791,7 +793,7 @@ private fun ValueCard(
             Text(
                 text = when {
                     consumed -> "Consumed · destroyed after first use"
-                    type == EntryType.LINK || type == EntryType.NOTE || type == EntryType.JSON ->
+                    (type == EntryType.LINK || type == EntryType.NOTE || type == EntryType.JSON) && !protected ->
                         value.ifBlank { if (loaded) "—" else "••••••••••••" }
                     revealed -> scramble.ifBlank { value }
                     else -> masked
@@ -805,7 +807,7 @@ private fun ValueCard(
 
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!consumed && type != EntryType.JSON && type != EntryType.NOTE) {
+            if (!consumed && (protected || (type != EntryType.JSON && type != EntryType.NOTE))) {
                 Row(
                     modifier = Modifier
                         .weight(1f)

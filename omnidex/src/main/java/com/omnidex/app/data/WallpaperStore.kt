@@ -10,6 +10,7 @@ import java.io.File
  */
 object WallpaperStore {
     private const val FILE = "custom_wallpaper"
+    private const val MAX_BYTES = 25L * 1024L * 1024L
 
     fun file(context: Context): File = File(context.filesDir, FILE)
 
@@ -18,11 +19,20 @@ object WallpaperStore {
     /** Copies the picked image and returns the new revision, or null on failure. */
     fun save(context: Context, uri: Uri): Long? = runCatching {
         val target = file(context)
+        val temp = File(target.parentFile, "$FILE.tmp")
         target.parentFile?.mkdirs()
         context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
+            temp.outputStream().use { output -> input.copyTo(output) }
         } ?: return null
-        if (target.length() == 0L) return null
+        if (temp.length() == 0L || temp.length() > MAX_BYTES) {
+            temp.delete()
+            return null
+        }
+        if (target.exists()) target.delete()
+        if (!temp.renameTo(target)) {
+            temp.delete()
+            return null
+        }
         System.currentTimeMillis()
     }.getOrNull()
 

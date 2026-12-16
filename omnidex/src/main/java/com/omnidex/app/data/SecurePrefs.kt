@@ -29,6 +29,8 @@ object SecurePrefs {
     private const val KEY_VERIFIER = "master_verifier"
     private const val KEY_VAULT = "vault_blob"
     private const val KEY_BIOMETRIC_ENABLED = "biometric_enabled"
+    private const val KEY_ITERATIONS = "pbkdf2_iterations"
+    const val DEFAULT_ITERATIONS = 100_000
 
     private const val GCM_TAG_BITS = 128
 
@@ -92,6 +94,13 @@ object SecurePrefs {
 
     fun setBiometricEnabled(context: Context, enabled: Boolean) =
         putBool(context, KEY_BIOMETRIC_ENABLED, enabled)
+
+    fun getIterations(context: Context): Int =
+        getString(context, KEY_ITERATIONS)?.toIntOrNull()?.coerceIn(50_000, 1_000_000)
+            ?: DEFAULT_ITERATIONS
+
+    fun saveIterations(context: Context, iterations: Int) =
+        putString(context, KEY_ITERATIONS, iterations.toString())
 
     fun getSalt(context: Context): ByteArray? =
         getString(context, KEY_SALT)?.let { Base64.decode(it, Base64.NO_WRAP) }

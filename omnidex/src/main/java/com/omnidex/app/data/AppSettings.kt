@@ -59,7 +59,9 @@ data class AppSettings(
     val canaryEnabled: Boolean = true,
     val canaryShowCount: Boolean = false,
     // Explicit, user-initiated provider checks only; never automatic.
-    val allowOnlineChecks: Boolean = true
+    val allowOnlineChecks: Boolean = true,
+    // Keeps cookies/local storage from the in-app console viewer.
+    val saveWebData: Boolean = false
 ) {
     val isDarkPreferred: Boolean get() = themeMode == "dark"
 }

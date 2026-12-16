@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.11.0 — Security audit hardening
+
+### Security
+- **Access-policy enforcement** now covers the paths that previously bypassed it:
+  pre-save verification (no provider request when biometric/policy blocks),
+  session injection, composer secret resolution, and vault export. Export skips
+  policy-protected entries and reports the count.
+- **Biometric-protected non-secret entries** no longer auto-load their value in
+  entry detail or prefill it in the editor; reveal requires the prompt.
+- **In-app browser hardened**: http(s) only, JavaScript off, file/content access
+  off, geolocation off, third-party cookies off, cleartext traffic disabled,
+  no redirects, and cookies/site storage cleared unless the new setting is on.
+- **Reset vault** now clears settings, audit log, custom wallpapers/logos,
+  WebView data and image caches instead of leaving remnants.
+- **Custom logo path traversal fixed**: imported `custom:` brand ids can no
+  longer resolve files outside `custom_logos`.
+- **PBKDF2 hardening**: new vaults use 210,000 iterations; new export envelopes
+  carry their own iteration count (210k) and still open old 150k envelopes.
+- **Audit log rotation** caps the sealed log at 512 KB; unused, unbound session
+  keys were removed from session tokens.
+- Custom wallpaper imports are capped at 25 MB and written via a temp file.
+
+### Added
+- **Save website data & cookies** setting in Security. Off by default; when on,
+  the console viewer keeps cookies/local storage so provider logins survive.
+  Turning it off clears cookies and site data and disables acceptance.
+
+### Residual risk
+- Biometric unlock remains a UI gate: the master-key wrap uses a device-bound,
+  non-auth Keystore key. A fully cryptographic biometric binding needs an
+  auth-bound key + CryptoObject migration and is not included here.
+- Vaults created before 1.11 keep their original 100,000 PBKDF2 iterations.
+
+### Version
+- `versionCode 12`, `versionName 1.11.0`.
+
 ## 1.10.0 — Glass controls
 
 ### Changed

@@ -56,7 +56,7 @@ import com.omnidex.app.ui.theme.rowShape
 
 @Composable
 fun ExportScreen(
-    vaultJson: () -> String,
+    vaultJson: () -> com.omnidex.app.ui.viewmodels.VaultViewModel.ExportPayload,
     onBack: () -> Unit
 ) {
     val colors = OmniDexTheme.colors
@@ -113,7 +113,11 @@ fun ExportScreen(
             PrimaryButton(
                 label = "Encrypt and prepare",
                 onClick = {
-                    error = runCatching { ExportManager.export(vaultJson(), passphrase) }
+                    val export = vaultJson()
+                    if (export.skipped > 0) {
+                        notice = "${export.skipped} entries were skipped by an access policy"
+                    }
+                    error = runCatching { ExportManager.export(export.json, passphrase) }
                         .onSuccess { result = it }
                         .exceptionOrNull()?.message
                 }

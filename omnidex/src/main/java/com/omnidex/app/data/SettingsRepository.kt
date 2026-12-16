@@ -38,6 +38,12 @@ class SettingsRepository private constructor(context: Context) {
 
     fun set(next: AppSettings) = update { next }
 
+    /** Wipes every UI preference; used by "Reset vault". */
+    fun reset() {
+        prefs.edit().clear().apply()
+        _settings.value = AppSettings()
+    }
+
     companion object {
         private const val PREFS = "ipafetch_settings"
         private const val KEY = "settings_json"

@@ -486,6 +486,17 @@ fun SettingsScreen(
                             }
                         )
                         SettingsRow(
+                            title = "Save website data & cookies",
+                            supporting = "Keeps console logins between visits; off clears them on close",
+                            help = "Stores cookies and local storage from the in-app console viewer. Provider sessions can be sensitive; leave this off unless you need to stay signed in.",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.saveWebData,
+                                    onCheckedChange = { value -> onUpdate { it.copy(saveWebData = value) } }
+                                )
+                            }
+                        )
+                        SettingsRow(
                             title = "Test biometric unlock",
                             supporting = "Runs the prompt now and reports the exact result",
                             leading = {

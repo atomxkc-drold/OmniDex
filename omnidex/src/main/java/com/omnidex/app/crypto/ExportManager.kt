@@ -22,7 +22,7 @@ import javax.crypto.spec.SecretKeySpec
 object ExportManager {
 
     private const val VERSION = 2
-    private const val ITERATIONS = 150_000
+    private const val ITERATIONS = 210_000
     private const val KEY_BITS = 256
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
@@ -35,7 +35,8 @@ object ExportManager {
         val v: Int = VERSION,
         val salt: String,
         val iv: String,
-        val data: String
+        val data: String,
+        val iterations: Int = 150_000
     )
 
     fun export(vaultJson: String, passphrase: String): String {
@@ -50,7 +51,8 @@ object ExportManager {
             Envelope(
                 salt = Base64.getEncoder().encodeToString(salt),
                 iv = Base64.getEncoder().encodeToString(iv),
-                data = Base64.getEncoder().encodeToString(ciphertext)
+                data = Base64.getEncoder().encodeToString(ciphertext),
+                iterations = ITERATIONS
             )
         )
     }
@@ -61,14 +63,18 @@ object ExportManager {
         val salt = Base64.getDecoder().decode(envelope.salt)
         val iv = Base64.getDecoder().decode(envelope.iv)
         val data = Base64.getDecoder().decode(envelope.data)
-        val key = deriveKey(passphrase, salt)
+        val key = deriveKey(passphrase, salt, envelope.iterations.coerceIn(50_000, 1_000_000))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
         String(cipher.doFinal(data), Charsets.UTF_8)
     }.getOrNull()
 
-    private fun deriveKey(passphrase: String, salt: ByteArray): ByteArray {
-        val spec = PBEKeySpec(passphrase.toCharArray(), salt, ITERATIONS, KEY_BITS)
+    private fun deriveKey(
+        passphrase: String,
+        salt: ByteArray,
+        iterations: Int = ITERATIONS
+    ): ByteArray {
+        val spec = PBEKeySpec(passphrase.toCharArray(), salt, iterations, KEY_BITS)
         return try {
             javax.crypto.SecretKeyFactory
                 .getInstance("PBKDF2WithHmacSHA256")

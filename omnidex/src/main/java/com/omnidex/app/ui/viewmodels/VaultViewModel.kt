@@ -96,8 +96,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (password.length < 8) return "Use at least 8 characters"
         return runCatching {
             val salt = CryptoManager.generateSalt()
-            val key = CryptoManager.deriveMasterKey(password.toCharArray(), salt)
+            val iterations = 210_000
+            val key = CryptoManager.deriveMasterKey(password.toCharArray(), salt, iterations)
             SecurePrefs.saveSalt(appContext, salt)
+            SecurePrefs.saveIterations(appContext, iterations)
             SecurePrefs.saveVerifier(appContext, PasswordVerifier.create(key))
             runCatching { SecurePrefs.saveWrappedMasterKey(appContext, KeyStoreManager.wrapMasterKey(key)) }
             SecurePrefs.markSetupDone(appContext, true)
@@ -110,7 +112,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /** Returns null on success, or a message to show. */
     fun unlockWithPassword(password: String): String? {
         val salt = SecurePrefs.getSalt(appContext) ?: return "Vault salt is missing — reset required"
-        val key = CryptoManager.deriveMasterKey(password.toCharArray(), salt)
+        val key = CryptoManager.deriveMasterKey(
+            password.toCharArray(),
+            salt,
+            SecurePrefs.getIterations(appContext)
+        )
         val verifier = SecurePrefs.getVerifier(appContext)
         if (verifier == null) {
             return "This vault predates password checks. Unlock with biometrics once to enable it."
@@ -183,7 +189,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             repository.value = null
             _lockState.value = LockState.LOCKED
             _projectionEntries.value = emptyList()
-            _activeSessions.value.forEach { it.wipe() }
             _activeSessions.value = emptyList()
             _deleted.value = null
         }
@@ -191,11 +196,20 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resetVault() {
         SecurePrefs.reset(appContext)
+        settingsRepo.reset()
+        com.omnidex.app.data.WallpaperStore.clear(appContext)
+        com.omnidex.app.domain.CustomLogos.clear(appContext)
+        com.omnidex.app.security.WebDataCleaner.clear(appContext)
+        runCatching {
+            val loader = coil.Coil.imageLoader(appContext)
+            loader.memoryCache?.clear()
+            loader.diskCache?.clear()
+        }
+        AuditLogger.clear(appContext)
         Session.clear()
         repository.value = null
         _lockState.value = LockState.SETUP
         _projectionEntries.value = emptyList()
-        _activeSessions.value.forEach { it.wipe() }
         _activeSessions.value = emptyList()
         _deleted.value = null
         AuditLogger.log(appContext, "reset")
@@ -212,15 +226,40 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         extras: Map<String, String>
     ): VerificationReport {
         val r = repo()
+        val stored = if (candidate.id != 0L) r?.getById(candidate.id) else null
+        val decision = stored?.let {
+            AccessPolicyEngine.evaluate(it, appContext, settingsRepo.current)
+        }
+        if (decision != null && !decision.allow) {
+            return VerificationReport(
+                status = VerificationStatus.FAILED,
+                checks = listOf(
+                    com.omnidex.app.domain.VerificationCheck(
+                        "policy",
+                        "Access policy",
+                        com.omnidex.app.domain.CheckStatus.FAIL,
+                        decision.reason.ifBlank { "Access denied by policy" }
+                    )
+                ),
+                liveSupported = false,
+                liveAttempted = false,
+                summary = decision.reason.ifBlank { "Access denied by policy" }
+            )
+        }
+        if (stored?.isCanary == true && settingsRepo.current.canaryEnabled) {
+            CanaryLogger.log(CanaryAccessVector.DECRYPT, stored.id, mapOf("title" to stored.title), appContext)
+        }
         val plaintext = if (candidate.secretOptional) "" else typedSecret.ifBlank {
-            val stored = if (candidate.id != 0L) r?.getById(candidate.id) else null
             if (stored == null || stored.secret.isBlank()) "" else r?.decryptValue(stored.secret).orEmpty()
         }
+        val biometricRequired = decision?.requiredActions?.contains(
+            AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC
+        ) == true
         return CredentialVerifier.verify(
             entry = candidate,
             plaintext = plaintext,
             extras = extras,
-            allowLive = settingsRepo.current.allowOnlineChecks
+            allowLive = settingsRepo.current.allowOnlineChecks && !biometricRequired
         )
     }
 
@@ -426,36 +465,54 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val r = repo() ?: return null
         val resolver: (Long, String) -> String? = { id, field ->
             val source = r.getById(id)
-            when {
-                source == null -> null
-                else -> when (field) {
-                    "secret" -> r.decryptValue(source.secret).ifBlank { null }
-                    "title" -> source.title
-                    "account" -> source.account
-                    "usage" -> source.usage
-                    "url" -> source.generateUrl
-                    "type" -> source.type
-                    "category" -> source.category
-                    "environment" -> source.environment
-                    else -> null
+            if (source == null) {
+                null
+            } else {
+                val decision = AccessPolicyEngine.evaluate(source, appContext, settingsRepo.current)
+                val biometric = AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in decision.requiredActions
+                if (!decision.allow || biometric) {
+                    null
+                } else {
+                    when (field) {
+                        "secret" -> r.decryptValue(source.secret).ifBlank { null }
+                        "title" -> source.title
+                        "account" -> source.account
+                        "usage" -> source.usage
+                        "url" -> source.generateUrl
+                        "type" -> source.type
+                        "category" -> source.category
+                        "environment" -> source.environment
+                        else -> null
+                    }
                 }
             }
         }
         return ComposerEngine.render(entry.compositeTemplate, entry.compositeBindings, resolver)
     }
 
-    fun exportAll(): String {
-        val r = repo() ?: return "[]"
+    data class ExportPayload(val json: String, val skipped: Int = 0)
+
+    fun exportAll(): ExportPayload {
+        val r = repo() ?: return ExportPayload("[]")
+        val allowed = r.all.filter { entry ->
+            val decision = AccessPolicyEngine.evaluate(entry, appContext, settingsRepo.current)
+            decision.allow &&
+                AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC !in decision.requiredActions
+        }
+        val skipped = r.all.size - allowed.size
+        if (skipped > 0) {
+            AuditLogger.log(appContext, "export_policy_skipped", "$skipped entries")
+        }
         if (settingsRepo.current.canaryEnabled) {
-            val canaries = r.all.count { it.isCanary }
+            val canaries = allowed.count { it.isCanary }
             if (canaries > 0) {
                 CanaryLogger.log(CanaryAccessVector.EXPORT, 0, mapOf("count" to canaries.toString()), appContext)
             }
         }
         // Portable format: secrets are decrypted only in memory while the
         // passphrase envelope is built, so the backup opens on any device.
-        return com.omnidex.app.data.VaultTransfer.encode(
-            entries = r.all,
+        val payload = com.omnidex.app.data.VaultTransfer.encode(
+            entries = allowed,
             secret = { entry -> r.decryptValue(entry.secret) },
             extras = { entry -> extrasOf(entry) },
             historySecret = { point -> r.decryptValue(point.secretBlob) },
@@ -465,6 +522,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 else runCatching { json.decodeFromString<Map<String, String>>(plain) }.getOrDefault(emptyMap())
             }
         )
+        return ExportPayload(payload, skipped)
     }
 
     fun importJson(entries: List<VaultEntry>) {
@@ -548,8 +606,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (entryIds.size > s.sessionMaxEntries) return "Too many entries (max ${s.sessionMaxEntries})"
         if (ttlMinutes > s.sessionMaxTtlMinutes) return "TTL too long (max ${s.sessionMaxTtlMinutes} min)"
         if (_activeSessions.value.count { !it.isExpired() } >= s.sessionMaxConcurrent) return "Too many concurrent sessions"
-        val masterKey = Session.masterKey ?: return "No session key"
-        
         // Check for canaries
         if (s.canaryEnabled) {
             val r = repo()
@@ -561,15 +617,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         
         val ttlMs = TimeUnit.MINUTES.toMillis(ttlMinutes.toLong())
         val expiresAt = System.currentTimeMillis() + ttlMs
-        val minuteBucket = TimeUnit.MILLISECONDS.toMinutes(System.currentTimeMillis())
-        val sessionKey = CryptoManager.deriveSessionKey(masterKey, scopeLabel, minuteBucket)
-        
         val token = SessionToken(
             scopeLabel = scopeLabel,
             targetPackage = targetPackage,
             entryIds = entryIds,
-            expiresAt = expiresAt,
-            sessionKey = sessionKey
+            expiresAt = expiresAt
         )
         _activeSessions.value = _activeSessions.value + token
         AuditLogger.log(appContext, "session_started", scopeLabel)
@@ -584,7 +636,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun endSession(sessionId: String) {
         val sessions = _activeSessions.value
         val session = sessions.find { it.id == sessionId }
-        session?.wipe()
         _activeSessions.value = sessions.filter { it.id != sessionId }
         AuditLogger.log(appContext, "session_ended", session?.scopeLabel ?: sessionId)
     }
@@ -603,6 +654,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             val policyDecision = AccessPolicyEngine.evaluate(entry, appContext, settingsRepo.current)
             if (!policyDecision.allow) {
                 AuditLogger.log(appContext, "policy_denied", "${entry.title}: ${policyDecision.reason}")
+                return@forEach
+            }
+            if (AccessPolicyEngine.RequiredAction.AUTHENTICATE_BIOMETRIC in policyDecision.requiredActions) {
+                // A session must not become a way around a biometric policy.
+                AuditLogger.log(appContext, "session_biometric_required", entry.title)
                 return@forEach
             }
             if (entry.isCanary && settingsRepo.current.canaryEnabled) {

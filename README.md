@@ -13,8 +13,9 @@ password.
 - **Vault data** is stored as a single JSON blob inside app-private storage.
   The blob is sealed with an Android Keystore AES-256-GCM key, and every secret
   value is encrypted again with the password-derived master key.
-- **Master key**: PBKDF2-HMAC-SHA256 (100,000 iterations) over a random salt.
-  Password verification uses an HMAC verifier, not a stored key.
+- **Master key**: PBKDF2-HMAC-SHA256 over a random salt — 210,000 iterations
+  for new vaults, 100,000 retained for vaults created before 1.11. Password
+  verification uses an HMAC verifier, not a stored key.
 - **Unlock**: password, or a Keystore-wrapped copy of the master key gated by
   biometrics / device credential.
 - **Clipboard**: secrets are copied through `ClipboardGuard` and cleared after
@@ -22,11 +23,16 @@ password.
 - **Screenshots**: `FLAG_SECURE` is on unless the user explicitly allows
   screenshots.
 - **Exports** use a separate passphrase with AES-256-GCM and
-  PBKDF2-HMAC-SHA256 (150,000 iterations). The envelope carries decrypted
-  secrets only in memory so a backup restores on a fresh install.
+  PBKDF2-HMAC-SHA256 (210,000 iterations; older envelopes declare their own).
+  The envelope carries decrypted secrets only in memory so a backup restores on
+  a fresh install. Entries blocked by an access policy are skipped and the
+  export screen reports how many.
 - **Provider checks** are user-initiated. OmniDex contacts only the credential's
   own provider over HTTPS, times out after 8 seconds, does not follow redirects
   and stores only pass/fail metadata.
+- **In-app browser** allows HTTPS/HTTP web pages only, disables JavaScript, file
+  and content access, blocks cleartext app traffic, and clears cookies/site data
+  on close unless “Save website data & cookies” is enabled.
 - **No sensitive logging**: audit events store entry titles and event names,
   never secret values.
 

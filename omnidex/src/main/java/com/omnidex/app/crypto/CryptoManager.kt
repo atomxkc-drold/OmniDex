@@ -75,28 +75,11 @@ object CryptoManager {
     fun generateToken(length: Int = 40, prefix: String = ""): String {
         val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
         val sb = StringBuilder(prefix)
+        val random = SecureRandom()
         repeat(length) {
-            sb.append(alphabet[SecureRandom().nextInt(alphabet.length)])
+            sb.append(alphabet[random.nextInt(alphabet.length)])
         }
         return sb.toString()
-    }
-
-    /**
-     * HKDF-SHA256 to derive a session key from master key.
-     * Uses minute bucket for forward secrecy.
-     */
-    fun deriveSessionKey(masterKey: ByteArray, scopeLabel: String, minuteBucket: Long): ByteArray {
-        val salt = ("omnidex-session:$scopeLabel").toByteArray()
-        val info = "hkdf-session-v1:$scopeLabel:$minuteBucket".toByteArray()
-        // HKDF extract
-        val macExtract = Mac.getInstance("HmacSHA256")
-        macExtract.init(SecretKeySpec(salt, "HmacSHA256"))
-        val prk = macExtract.doFinal(masterKey)
-        // HKDF expand
-        val macExpand = Mac.getInstance("HmacSHA256")
-        macExpand.init(SecretKeySpec(prk, "HmacSHA256"))
-        val t1 = macExpand.doFinal(info + byteArrayOf(0x01))
-        return t1.copyOf(32)
     }
 
     fun encryptWithKey(plaintext: String, key: ByteArray): String {

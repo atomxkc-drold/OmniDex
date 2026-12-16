@@ -34,6 +34,7 @@ object AuditLogger {
 
     private const val FILE_NAME = "audit.log"
     private const val MAX_ENTRIES = 500
+    private const val MAX_FILE_BYTES = 512L * 1024L
     private const val V2_PREFIX = "v2:"
     private const val GCM_TAG_LENGTH = 128
     private const val GCM_IV_LENGTH = 12
@@ -57,10 +58,20 @@ object AuditLogger {
     private fun appendToFile(context: Context, line: String) {
         try {
             val encrypted = seal(line) ?: return
-            File(context.filesDir, FILE_NAME).appendText(encrypted + "\n")
+            val file = File(context.filesDir, FILE_NAME)
+            file.appendText(encrypted + "\n")
+            if (file.length() > MAX_FILE_BYTES) {
+                val tail = file.readLines().takeLast(MAX_ENTRIES)
+                file.writeText(tail.joinToString("\n", postfix = "\n"))
+            }
         } catch (_: Exception) {
             // best-effort; never crash the app over audit logging
         }
+    }
+
+    fun clear(context: Context) {
+        buffer.clear()
+        runCatching { File(context.filesDir, FILE_NAME).delete() }
     }
 
     fun readAll(context: Context): List<String> {
