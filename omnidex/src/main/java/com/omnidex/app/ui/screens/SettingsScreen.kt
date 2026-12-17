@@ -337,6 +337,16 @@ fun SettingsScreen(
                             }
                         )
                         SettingsRow(
+                            title = "Show used-by app icon in vault",
+                            supporting = "Puts the Android app icon beside the trust badge",
+                            trailing = {
+                                ExpressiveSwitch(
+                                    checked = settings.showUsedByIcon,
+                                    onCheckedChange = { value -> onUpdate { it.copy(showUsedByIcon = value) } }
+                                )
+                            }
+                        )
+                        SettingsRow(
                             title = "Reset appearance",
                             supporting = "Restores colours, corners and scale. Entries are kept.",
                             onClick = onResetAppearance

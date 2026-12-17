@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.15.0 — Used-by app icon beside trust badge
+
+### Added
+- New Appearance setting **Show used-by app icon in vault**, on by default. When
+  an entry has an Android app selected under “Used by Android app”, that app’s
+  real launcher icon appears in the vault row beside the verification badge.
+  The setting can be turned off to keep rows minimal.
+
+### Version
+- `versionCode 16`, `versionName 1.15.0`.
+
 ## 1.14.0 — Black/white text and smoked glass
 
 ### Changed

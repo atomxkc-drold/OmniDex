@@ -565,6 +565,7 @@ class MainActivity : FragmentActivity() {
                                     uiScale = 0.9f,
                                     animationScale = 1f,
                                     compactRows = false,
+                                    showUsedByIcon = true,
                                     font = "system"
                                 )
                             }

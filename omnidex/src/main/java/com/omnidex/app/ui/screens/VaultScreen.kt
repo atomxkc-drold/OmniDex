@@ -91,6 +91,7 @@ import com.omnidex.app.domain.VaultEntry
 import com.omnidex.app.domain.VerificationStatus
 import com.omnidex.app.ui.brand.BrandCatalog
 import com.omnidex.app.ui.components.AppBackground
+import com.omnidex.app.ui.components.AppIcon
 import com.omnidex.app.ui.components.BrandTile
 import com.omnidex.app.ui.components.ChipRow
 import com.omnidex.app.ui.components.EmptyState
@@ -602,6 +603,11 @@ private fun EntryRow(
                             )
                         }
                         else -> Unit
+                    }
+                    val usedByPackage = entry.usedByApps.firstOrNull()
+                    if (settings.showUsedByIcon && usedByPackage != null) {
+                        Spacer(Modifier.width(6.dp))
+                        AppIcon(packageName = usedByPackage, size = 15.dp)
                     }
                     val visibleLintFlags = entry.lintFlags.filter {
                         "${entry.id}:${it.ruleId}" !in OmniDexTheme.settings.dismissedLintFlags

@@ -33,6 +33,8 @@ data class AppSettings(
     val allowScreenshots: Boolean = false,
     val knownTags: List<String> = emptyList(),
     val compactRows: Boolean = false,
+    // Show the Android app icon selected in "Used by" beside the trust badge.
+    val showUsedByIcon: Boolean = true,
     // Context-Aware Vault Projection (CAVP)
     val contextProjectionEnabled: Boolean = false,
     val contextProjectionMaxCount: Int = 5,

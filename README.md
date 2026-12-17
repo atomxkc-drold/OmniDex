@@ -57,7 +57,8 @@ observe the UI.
 - “No provider” and “No key/token” entry modes for notes, bookmarks and
   provider-reference records.
 - “Used by website” and “Used by desktop application” fields alongside the
-  installed-Android-app picker.
+  installed-Android-app picker, with an option to show the chosen app icon beside
+  the trust badge in the vault list.
 - Glass pages: Insights dashboard, Activity audit trail and a searchable
   provider directory. Adding lives in a circular floating glass button.
 - Provider guide pages explain what each service is, what credential it issues,
