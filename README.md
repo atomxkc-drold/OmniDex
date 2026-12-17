@@ -59,7 +59,8 @@ observe the UI.
 - “Used by website” and “Used by desktop application” fields alongside the
   installed-Android-app picker, with an option to show the chosen app icon beside
   the trust badge in the vault list. Vault rows take a low-opacity tint from
-  their provider/app icon colour.
+  their provider/app icon colour. Typing a provider name in a new title selects
+  its logo automatically.
 - Glass pages: Insights dashboard, Activity audit trail and a searchable
   provider directory. Adding lives in a circular floating glass button.
 - Provider guide pages explain what each service is, what credential it issues,

@@ -249,6 +249,30 @@ fun AddEditScreen(
     val extraFields = remember(profile, variant) { profile.fieldsFor(variant) }
     val isNew = existing == null
 
+    // Typing a provider name in the title fills the provider section, so the
+    // service is not entered twice. Only new, provider-less entries are matched.
+    LaunchedEffect(title) {
+        val typed = title.trim()
+        if (!isNew || brandId.isNotBlank() || typed.length < 3) return@LaunchedEffect
+        val prefixMatches = BrandCatalog.credentialBrands.filter {
+            it.name.startsWith(typed, ignoreCase = true)
+        }
+        val namedMatches = BrandCatalog.credentialBrands.filter {
+            typed.startsWith(it.name, ignoreCase = true)
+        }
+        val match = namedMatches.maxByOrNull { it.name.length } ?: prefixMatches.singleOrNull()
+        if (match != null) {
+            brandId = match.id
+            if (category == EntryCategories.OTHER) category = match.category
+            val nextVariants = ServiceProfiles.of(match.id, match.category).variants
+            variant = nextVariants.firstOrNull() ?: ""
+            val allowed = ServiceProfiles.typesFor(match.id, match.category, variant)
+            if (type !in allowed) type = allowed.firstOrNull() ?: EntryType.API
+            if (generateUrl.isBlank()) generateUrl = match.consoleUrl
+            pickerOpen = false
+        }
+    }
+
     val logoLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -608,24 +632,26 @@ fun AddEditScreen(
                 )
             }
 
-            item {
-                ExpressiveTextField(
-                    value = generateUrl,
-                    onValueChange = { generateUrl = it },
-                    label = "Where it was generated",
-                    placeholder = "https://console…/api-keys",
-                    keyboardType = KeyboardType.Uri
-                )
-            }
+            if (!noSecret) {
+                item {
+                    ExpressiveTextField(
+                        value = generateUrl,
+                        onValueChange = { generateUrl = it },
+                        label = "Where it was generated",
+                        placeholder = "https://console…/api-keys",
+                        keyboardType = KeyboardType.Uri
+                    )
+                }
 
-            item {
-                ExpressiveTextField(
-                    value = docsUrl,
-                    onValueChange = { docsUrl = it },
-                    label = "Documentation (optional)",
-                    placeholder = "https://docs…",
-                    keyboardType = KeyboardType.Uri
-                )
+                item {
+                    ExpressiveTextField(
+                        value = docsUrl,
+                        onValueChange = { docsUrl = it },
+                        label = "Documentation (optional)",
+                        placeholder = "https://docs…",
+                        keyboardType = KeyboardType.Uri
+                    )
+                }
             }
 
             item {

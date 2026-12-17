@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.17.0 — Provider auto-detect and no-key form cleanup
+
+### Added
+- Typing a provider name at the start of the title on a new entry now selects
+  that provider automatically and shows its logo in the provider section.
+  Prefixes are accepted once unique (for example “OpenC” → OpenCode); ambiguous
+  prefixes wait for more characters.
+- Confirmed the **Save website data & cookies** toggle is present at
+  Settings → Security (off by default; clears WebView cookies/site data when off).
+
+### Changed
+- When **No key or token** is enabled, the “Where it was generated” and
+  “Documentation” fields are hidden with the secret field.
+
+### Version
+- `versionCode 18`, `versionName 1.17.0`.
+
 ## 1.16.0 — Icon-coloured vault pills
 
 ### Changed
