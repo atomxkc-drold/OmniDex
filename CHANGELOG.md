@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.16.0 — Icon-coloured vault pills
+
+### Changed
+- Vault rows now take a low-opacity tint from the provider/app icon colour,
+  DubTonic-style, instead of staying uniformly neutral. The glass, border and
+  black/white text are unchanged; unknown providers use the current accent.
+- Works with both clear light glass and smoked dark glass.
+
+### Version
+- `versionCode 17`, `versionName 1.16.0`.
+
 ## 1.15.0 — Used-by app icon beside trust badge
 
 ### Added

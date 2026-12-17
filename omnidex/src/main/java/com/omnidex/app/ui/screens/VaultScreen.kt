@@ -537,7 +537,13 @@ private fun EntryRow(
                 .fillMaxWidth()
                 .offset { IntOffset(offset.roundToInt(), 0) }
                 .clip(shape)
-                .background(if (glass) colors.glassRow else colors.row)
+                .background(
+                    lerp(
+                        if (glass) colors.glassRow else colors.row,
+                        BrandCatalog.by(entry.brandId)?.tint ?: colors.accent,
+                        0.10f
+                    )
+                )
                 .then(if (glass) Modifier.border(1.dp, colors.glassSheen, shape) else Modifier)
                 .pointerInput(entry.id, leftAction, rightAction) {
                     detectHorizontalDragGestures(
