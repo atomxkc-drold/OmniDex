@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,18 +45,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.omnidex.app.security.AuditEvent
 import com.omnidex.app.security.AuditLogger
+import com.omnidex.app.security.AuditLogParser
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.ChipRow
 import com.omnidex.app.ui.components.EmptyState
 import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.ScreenHeader
 import com.omnidex.app.ui.motion.StaggeredAppear
+import com.omnidex.app.ui.motion.shimmerBrush
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.VerifiedGreen
 import com.omnidex.app.ui.theme.rowShape
-
-private data class AuditRow(val time: String, val action: String, val detail: String)
 
 /** Plain-language audit trail for everything the vault recorded locally. */
 @Composable
@@ -64,31 +69,16 @@ fun ActivityScreen(
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
-    val all = remember {
-        AuditLogger.readAll(context).mapNotNull { line ->
-            val parts = line.split(" | ", limit = 3)
-            if (parts.size < 2) return@mapNotNull null
-            AuditRow(
-                time = parts[0].removeSuffix("Z").replace("T", " · ").takeLast(17),
-                action = parts[1],
-                detail = parts.getOrElse(2) { "" }
-            )
-        }.reversed()
-    }
-    val filters = listOf("All", "Security", "Verification", "Changes")
-    var filter by remember { mutableStateOf("All") }
-    val rows = all.filter { row ->
-        when (filter) {
-            "Security" -> row.action.startsWith("unlock") || row.action.contains("canary") ||
-                row.action.contains("policy") || row.action.contains("session") ||
-                row.action.contains("root") || row.action.contains("verification_override")
-            "Verification" -> row.action.startsWith("verification")
-            "Changes" -> row.action.contains("entry_") || row.action.contains("import") ||
-                row.action.contains("export") || row.action.contains("history") ||
-                row.action.contains("token_") || row.action.contains("lint")
-            else -> true
+    var all by remember { mutableStateOf<List<AuditEvent>?>(null) }
+    LaunchedEffect(Unit) {
+        all = withContext(Dispatchers.IO) {
+            AuditLogParser.parse(AuditLogger.readAll(context)).reversed()
         }
     }
+    val events = all.orEmpty()
+    val filters = listOf("All", "Security", "Verification", "Changes")
+    var filter by remember { mutableStateOf("All") }
+    val rows = events.filter { row -> AuditLogParser.matches(row, filter) }
     AppBackground(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
@@ -101,7 +91,11 @@ fun ActivityScreen(
                 item {
                     ScreenHeader(
                         title = "History",
-                        subtitle = if (all.isEmpty()) "Nothing recorded yet" else "${all.size} local events",
+                        subtitle = when {
+                            all == null -> "Reading local history…"
+                            events.isEmpty() -> "Nothing recorded yet"
+                            else -> "${events.size} local events"
+                        },
                         trailing = {
                             RoundIconButton(
                                 icon = Icons.Rounded.Settings,
@@ -120,11 +114,13 @@ fun ActivityScreen(
                         onSelect = { filter = it }
                     )
                 }
-                if (rows.isEmpty()) {
+                if (all == null) {
+                    item { HistorySkeleton() }
+                } else if (rows.isEmpty()) {
                     item {
                         EmptyState(
                             icon = Icons.Rounded.Security,
-                            title = if (all.isEmpty()) "No activity yet" else "Nothing in this filter",
+                            title = if (events.isEmpty()) "No activity yet" else "Nothing in this filter",
                             text = "Copies, unlocks, verification runs and vault changes appear here. The log stays on this device."
                         )
                     }
@@ -146,7 +142,23 @@ fun ActivityScreen(
 }
 
 @Composable
-private fun ActivityRow(row: AuditRow) {
+private fun HistorySkeleton() {
+    val brush = shimmerBrush(OmniDexTheme.colors.accent)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(4) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+                    .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                    .background(brush)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActivityRow(row: AuditEvent) {
     val colors = OmniDexTheme.colors
     val (icon, tint) = when {
         row.action.startsWith("verification") && row.action.contains("verified") -> Icons.Rounded.CheckCircle to VerifiedGreen

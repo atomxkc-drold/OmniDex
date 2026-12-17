@@ -40,6 +40,8 @@ object AuditLogger {
     private const val GCM_IV_LENGTH = 12
 
     private val buffer = ConcurrentLinkedQueue<String>()
+    @Volatile
+    private var decryptedCache: List<String>? = null
     private val legacyKey: ByteArray? by lazy {
         runCatching {
             CryptoManager.deriveMasterKey("audit".toCharArray(), byteArrayOf(0x01, 0x02, 0x03, 0x04))
@@ -47,6 +49,7 @@ object AuditLogger {
     }
 
     fun log(context: Context, event: String, detail: String = "") {
+        decryptedCache = null
         val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
             .format(Date())
         val line = "$ts | $event | $detail"
@@ -72,17 +75,25 @@ object AuditLogger {
 
     @Synchronized
     fun clear(context: Context) {
+        decryptedCache = null
         buffer.clear()
         runCatching { File(context.filesDir, FILE_NAME).delete() }
     }
 
+    @Synchronized
     fun readAll(context: Context): List<String> {
+        decryptedCache?.let { return it }
         val file = File(context.filesDir, FILE_NAME)
-        if (!file.exists()) return emptyList()
-        return file.readLines().mapNotNull { line ->
+        if (!file.exists()) {
+            decryptedCache = emptyList()
+            return emptyList()
+        }
+        val result = file.readLines().mapNotNull { line ->
             if (line.startsWith(V2_PREFIX)) unseal(line.removePrefix(V2_PREFIX))
             else legacyDecrypt(line)
         }
+        decryptedCache = result
+        return result
     }
 
     private fun seal(line: String): String? = runCatching {

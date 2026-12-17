@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.19.0 — History loads without freezing
+
+### Fixed
+- History no longer decrypts the entire audit log on the main thread while
+  swiping/tapping into the tab. Log reading and parsing now run on
+  `Dispatchers.IO`, with a shimmer placeholder until ready.
+- Decrypted audit events are cached until the next log write, so revisiting
+  History is instant instead of decrypting every line again.
+
+### Added
+- A pure `AuditLogParser` with unit tests for malformed lines and the Security /
+  Verification / Changes filters.
+
+### Version
+- `versionCode 20`, `versionName 1.19.0`.
+
 ## 1.18.0 — Import and root-check hardening
 
 ### Security
