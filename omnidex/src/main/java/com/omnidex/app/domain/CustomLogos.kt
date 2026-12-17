@@ -13,6 +13,7 @@ object CustomLogos {
 
     private const val PREFIX = "custom:"
     private const val DIR = "custom_logos"
+    private const val MAX_BYTES = 8L * 1024L * 1024L
 
     fun isCustom(brandId: String): Boolean = brandId.startsWith(PREFIX)
 
@@ -23,9 +24,8 @@ object CustomLogos {
     fun save(context: Context, uri: Uri): String? = runCatching {
         val name = UUID.randomUUID().toString() + ".img"
         val target = File(dir(context), name)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        if (!com.omnidex.app.data.SafeFileCopy.copy(input, target, MAX_BYTES)) return null
         PREFIX + name
     }.getOrNull()
 

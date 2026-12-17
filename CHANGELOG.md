@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.18.0 — Import and root-check hardening
+
+### Security
+- Bounded, streaming copies for custom wallpapers (25 MB) and custom logos
+  (8 MB); oversized files are rejected without leaving partial data.
+- Backup file imports are capped at 32 MB before decoding, preventing a
+  user-selected file from exhausting memory.
+- Export envelope iteration counts are clamped to a sane range on import.
+- `RootDetector` no longer risks a crash when `/data/local.prop` exists but is
+  unreadable.
+- Audit-log clearing is serialized with appends.
+
+### Verified
+- The **Save website data & cookies** option remains under Settings → Security,
+  off by default, and clears WebView cookies/site storage when disabled.
+
+### Version
+- `versionCode 19`, `versionName 1.18.0`.
+
 ## 1.17.0 — Provider auto-detect and no-key form cleanup
 
 ### Added

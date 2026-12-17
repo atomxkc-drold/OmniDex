@@ -218,11 +218,18 @@ fun ImportScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            payload = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull().orEmpty()
-            message = null
-            error = null
+            val text = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    com.omnidex.app.data.SafeFileCopy.readText(stream, 32L * 1024L * 1024L)
+                }
+            }.getOrNull()
+            if (text == null) {
+                error = "That backup is too large (max 32 MB)"
+            } else {
+                payload = text
+                message = null
+                error = null
+            }
         }
     }
 

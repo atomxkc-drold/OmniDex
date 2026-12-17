@@ -70,6 +70,7 @@ object AuditLogger {
         }
     }
 
+    @Synchronized
     fun clear(context: Context) {
         buffer.clear()
         runCatching { File(context.filesDir, FILE_NAME).delete() }

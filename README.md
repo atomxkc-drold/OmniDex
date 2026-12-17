@@ -30,6 +30,8 @@ password.
 - **Provider checks** are user-initiated. OmniDex contacts only the credential's
   own provider over HTTPS, times out after 8 seconds, does not follow redirects
   and stores only pass/fail metadata.
+- User-picked wallpapers/logos and backup imports are size-capped; export
+  iteration counts are clamped on import.
 - **In-app browser** allows HTTPS/HTTP web pages only, disables JavaScript, file
   and content access, blocks cleartext app traffic, and clears cookies/site data
   on close unless “Save website data & cookies” is enabled.

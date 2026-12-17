@@ -63,7 +63,7 @@ object ExportManager {
         val salt = Base64.getDecoder().decode(envelope.salt)
         val iv = Base64.getDecoder().decode(envelope.iv)
         val data = Base64.getDecoder().decode(envelope.data)
-        val key = deriveKey(passphrase, salt, envelope.iterations.coerceIn(50_000, 1_000_000))
+        val key = deriveKey(passphrase, salt, envelope.iterations.coerceIn(50_000, 600_000))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
         String(cipher.doFinal(data), Charsets.UTF_8)

@@ -21,13 +21,8 @@ object WallpaperStore {
         val target = file(context)
         val temp = File(target.parentFile, "$FILE.tmp")
         target.parentFile?.mkdirs()
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            temp.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-        if (temp.length() == 0L || temp.length() > MAX_BYTES) {
-            temp.delete()
-            return null
-        }
+        val stream = context.contentResolver.openInputStream(uri) ?: return null
+        if (!SafeFileCopy.copy(stream, temp, MAX_BYTES)) return null
         if (target.exists()) target.delete()
         if (!temp.renameTo(target)) {
             temp.delete()

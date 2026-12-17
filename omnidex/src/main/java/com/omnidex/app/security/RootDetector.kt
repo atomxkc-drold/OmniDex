@@ -73,9 +73,9 @@ object RootDetector {
         )
         for (p in magiskPaths) if (File(p).exists()) return true
         val magiskProps = File("/data/local.prop")
-        if (magiskProps.exists() && magiskProps.readText().contains("magisk")) {
-            return true
-        }
+        val contents = runCatching { if (magiskProps.exists()) magiskProps.readText() else "" }
+            .getOrDefault("")
+        if (contents.contains("magisk")) return true
         return false
     }
 
