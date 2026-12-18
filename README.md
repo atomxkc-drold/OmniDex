@@ -63,8 +63,8 @@ observe the UI.
   the trust badge in the vault list. Vault rows take a low-opacity tint from
   their provider/app icon colour. Typing a provider name in a new title selects
   its logo automatically.
-- Glass pages: Insights dashboard, Activity audit trail (loaded off the main
-  thread with a shimmer placeholder) and a searchable provider directory. Adding lives in a circular floating glass button.
+- Glass pages: Insights dashboard, Activity and Canary audit trails (both loaded
+  off the main thread) and a searchable provider directory. Adding lives in a circular floating glass button.
 - Provider guide pages explain what each service is, what credential it issues,
   how to get it, and link to the official console and docs. A “How to” button on
   the editor opens the same guide without losing form state.

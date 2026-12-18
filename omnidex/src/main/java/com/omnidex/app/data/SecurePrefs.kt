@@ -96,7 +96,7 @@ object SecurePrefs {
         putBool(context, KEY_BIOMETRIC_ENABLED, enabled)
 
     fun getIterations(context: Context): Int =
-        getString(context, KEY_ITERATIONS)?.toIntOrNull()?.coerceIn(50_000, 1_000_000)
+        getString(context, KEY_ITERATIONS)?.toIntOrNull()?.coerceIn(50_000, 600_000)
             ?: DEFAULT_ITERATIONS
 
     fun saveIterations(context: Context, iterations: Int) =

@@ -48,6 +48,7 @@ object AuditLogger {
         }.getOrNull()
     }
 
+    @Synchronized
     fun log(context: Context, event: String, detail: String = "") {
         decryptedCache = null
         val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
@@ -71,6 +72,10 @@ object AuditLogger {
         } catch (_: Exception) {
             // best-effort; never crash the app over audit logging
         }
+    }
+
+    fun clearCache() {
+        decryptedCache = null
     }
 
     @Synchronized

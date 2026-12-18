@@ -18,7 +18,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +35,8 @@ import com.omnidex.app.ui.components.GlassSurface
 import com.omnidex.app.ui.components.RoundIconButton
 import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.theme.OmniDexTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
@@ -39,8 +45,10 @@ fun CanaryEventScreen(
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
-    val events = remember {
-        AuditLogger.readAll(context)
+    var eventState by remember { mutableStateOf<List<CanaryEvent>?>(null) }
+    LaunchedEffect(Unit) {
+        eventState = withContext(Dispatchers.IO) {
+            AuditLogger.readAll(context)
             .mapNotNull { line ->
                 val parts = line.split(" | ", limit = 3)
                 if (parts.size < 2 || parts[1] != "canary_trip") return@mapNotNull null
@@ -55,7 +63,9 @@ fun CanaryEventScreen(
                 )
             }
             .reversed()
+        }
     }
+    val events = eventState.orEmpty()
 
     AppBackground(Modifier.fillMaxSize()) {
     Column(
@@ -83,7 +93,11 @@ fun CanaryEventScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = if (events.isEmpty()) "No trips recorded" else "${events.size} trip(s) recorded",
+                    text = when {
+                        eventState == null -> "Reading local events…"
+                        events.isEmpty() -> "No trips recorded"
+                        else -> "${events.size} trip(s) recorded"
+                    },
                     color = colors.textSecondary,
                     fontSize = 11.sp
                 )
@@ -95,6 +109,11 @@ fun CanaryEventScreen(
             color = colors.textSecondary,
             fontSize = 12.sp
         )
+
+        if (eventState == null) {
+            Text("Reading canary events…", color = colors.textSecondary, fontSize = 12.sp)
+            return@Column
+        }
 
         if (events.isEmpty()) {
             GlassSurface(modifier = Modifier.fillMaxWidth()) {

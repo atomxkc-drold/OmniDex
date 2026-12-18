@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.20.0 — Audit-memory and Canary-load hardening
+
+### Security
+- The decrypted audit-event cache is now cleared on lock, so entry titles from
+  History do not linger in memory after the vault locks.
+- Audit log writes/reads/clears are synchronized, preventing cache/file races.
+- Stored PBKDF2 iteration counts are capped at 600k, matching the export
+  envelope limit.
+
+### Fixed
+- Canary Events no longer decrypts the audit log on the main thread; it loads on
+  `Dispatchers.IO` and shows a reading state first.
+
+### Version
+- `versionCode 21`, `versionName 1.20.0`.
+
 ## 1.19.0 — History loads without freezing
 
 ### Fixed

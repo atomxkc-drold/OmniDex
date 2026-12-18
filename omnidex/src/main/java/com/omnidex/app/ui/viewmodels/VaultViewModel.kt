@@ -191,6 +191,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             _projectionEntries.value = emptyList()
             _activeSessions.value = emptyList()
             _deleted.value = null
+            AuditLogger.clearCache()
         }
     }
 
