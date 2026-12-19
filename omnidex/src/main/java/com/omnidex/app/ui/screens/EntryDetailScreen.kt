@@ -527,6 +527,15 @@ fun EntryDetailScreen(
                 )
                 Spacer(Modifier.height(8.dp))
             }
+            if (entry.endpoint.isNotBlank()) {
+                SettingsRow(
+                    title = "Service endpoint",
+                    supporting = entry.endpoint,
+                    leading = { Icon(Icons.Rounded.Link, null, tint = colors.accent, modifier = Modifier.size(20.dp)) },
+                    onClick = { onOpenUrl(entry.endpoint) }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             if (type == EntryType.LINK && plaintext.isNotBlank()) {
                 SettingsRow(
                     title = "Open stored link",

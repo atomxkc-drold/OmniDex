@@ -64,6 +64,10 @@ emulator checks are advisory; a compromised OS can always observe the UI.
 
 ### Vault
 - 17 entry types, 50+ provider profiles (including OpenCode), custom brand icons.
+- A **service endpoint** field on API/token/JSON/SSH entries for self-hosted instances,
+  regional API bases and broker URLs, stored with the credential.
+- Type-aware editor: notes get a note area, prompts get a prompt, commands stay readable,
+  while accounts, used-by links, generation URLs and expiry appear only where they belong.
 - Encryption at rest, burn-after-read entries, expiry dates, favourites, tags, categories,
   search, swipe actions, undo delete and compact rows.
 - Encrypted export/import with an independent passphrase. Backups carry secrets inside the

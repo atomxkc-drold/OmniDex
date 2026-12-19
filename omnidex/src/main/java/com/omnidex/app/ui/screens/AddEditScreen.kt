@@ -76,6 +76,7 @@ import com.omnidex.app.domain.PermissionCatalog
 import com.omnidex.app.domain.PermissionGrant
 import com.omnidex.app.domain.ServiceProfiles
 import com.omnidex.app.domain.TypeFields
+import com.omnidex.app.domain.ValueKind
 import com.omnidex.app.domain.VaultEntry
 import com.omnidex.app.ui.brand.Brand
 import com.omnidex.app.ui.brand.BrandCatalog
@@ -141,6 +142,7 @@ fun AddEditScreen(
     var account by remember(existing?.id) { mutableStateOf(existing?.account ?: "") }
     var usedBy by remember(existing?.id) { mutableStateOf(existing?.usedBy ?: "") }
     var usedByWebsites by remember(existing?.id) { mutableStateOf(existing?.usedByWebsites ?: "") }
+    var endpoint by remember(existing?.id) { mutableStateOf(existing?.endpoint ?: "") }
     var usedByDesktop by remember(existing?.id) { mutableStateOf(existing?.usedByDesktop ?: "") }
     var secret by remember(existing?.id) { mutableStateOf(existingPlainSecret) }
     var noSecret by remember(existing?.id) {
@@ -285,6 +287,16 @@ fun AddEditScreen(
         Modifier.fillMaxSize(),
         tint = selectedBrand?.tint
     ) {
+        val credentialLike = type.kind == ValueKind.SECRET ||
+            type == EntryType.JSON || type == EntryType.SSH ||
+            type == EntryType.COMPOSITE || type == EntryType.LINK
+        val secretToggle = type.kind == ValueKind.SECRET ||
+            type == EntryType.JSON || type == EntryType.SSH || type == EntryType.COMPOSITE
+        val providerMetadata = type == EntryType.TOKEN ||
+            type == EntryType.API || type == EntryType.SECRET
+        val showsEndpoint = type == EntryType.TOKEN || type == EntryType.API ||
+            type == EntryType.SECRET || type == EntryType.JSON ||
+            type == EntryType.SSH || type == EntryType.COMPOSITE
         LazyColumn(
             modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
@@ -360,6 +372,14 @@ fun AddEditScreen(
             }
 
             if (type == EntryType.CONTEXT || type == EntryType.PROMPT || type == EntryType.SKILL || type == EntryType.COMMAND) {
+                item {
+                    ExpressiveTextField(
+                        value = projectScope,
+                        onValueChange = { projectScope = it },
+                        label = "Project or scope (optional)",
+                        placeholder = "e.g. billing-service, mobile-app, research"
+                    )
+                }
                 item {
                     val templates = listOf("Blank", "AGENTS.md", "CLAUDE.md", "GEMINI.md", "CURSOR RULES", "Custom Command", "Agent Skill", "System Prompt", "User Prompt")
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -571,7 +591,7 @@ fun AddEditScreen(
                 }
             }
 
-            item {
+            if (secretToggle) item {
                 SettingsRow(
                     title = "No key or token",
                     supporting = "Store this entry without a secret — notes, links or provider details only",
@@ -587,25 +607,19 @@ fun AddEditScreen(
                 )
             }
 
-            if (!noSecret) item {
+            if (!noSecret || !secretToggle) item {
                 ExpressiveTextField(
                     value = secret,
                     onValueChange = { if (it.length < 8000) secret = it },
-                    label = when (type) {
-                        EntryType.JSON -> "JSON value"
-                        EntryType.LINK -> "Link"
-                        EntryType.NOTE -> "Note"
-                        else -> "Secret value"
-                    },
-                    placeholder = when (type) {
-                        EntryType.JSON -> if (existing != null && secret.isBlank()) "Leave blank to keep the current JSON value" else "{ \"type\": \"service_account\", … }"
-                        EntryType.LINK -> "https://…"
-                        else -> if (existing != null && secret.isBlank()) "Leave blank to keep the current secret" else "Paste the key or token"
-                    },
-                    isSecret = type != EntryType.JSON && type != EntryType.NOTE,
-                    monospace = true,
+                    label = type.contentLabel(),
+                    placeholder = type.contentHint(
+                        editing = existing != null && secret.isBlank(),
+                    ),
+                    isSecret = type.contentMasked(),
+                    monospace = type.contentMonospace(),
                     singleLine = false,
-                    minHeight = 96,
+                    minHeight = type.contentMinHeight(),
+                    keyboardType = type.contentKeyboard(),
                     trailing = if (type == EntryType.TOKEN || type == EntryType.API) {
                         {
                             val createUrl = generateUrl.ifBlank {
@@ -632,7 +646,7 @@ fun AddEditScreen(
                 )
             }
 
-            if (!noSecret) {
+            if (providerMetadata && !noSecret) {
                 item {
                     ExpressiveTextField(
                         value = generateUrl,
@@ -654,7 +668,7 @@ fun AddEditScreen(
                 }
             }
 
-            item {
+            if (providerMetadata) item {
                 ExpressiveTextField(
                     value = usage,
                     onValueChange = { usage = it },
@@ -665,7 +679,7 @@ fun AddEditScreen(
                 )
             }
 
-            item {
+            if (credentialLike) item {
                 AppAutocompleteField(
                     query = usedByQuery,
                     onQueryChange = {
@@ -692,7 +706,7 @@ fun AddEditScreen(
                 )
             }
 
-            item {
+            if (credentialLike) item {
                 ExpressiveTextField(
                     value = usedByWebsites,
                     onValueChange = { usedByWebsites = it },
@@ -702,7 +716,7 @@ fun AddEditScreen(
                 )
             }
 
-            item {
+            if (credentialLike) item {
                 ExpressiveTextField(
                     value = usedByDesktop,
                     onValueChange = { usedByDesktop = it },
@@ -711,7 +725,7 @@ fun AddEditScreen(
                 )
             }
 
-            item {
+            if (credentialLike) item {
                 ExpressiveTextField(
                     value = account,
                     onValueChange = { account = it },
@@ -720,6 +734,15 @@ fun AddEditScreen(
                 )
             }
 
+            if (showsEndpoint) item {
+                ExpressiveTextField(
+                    value = endpoint,
+                    onValueChange = { endpoint = it },
+                    label = "Service endpoint",
+                    placeholder = "https://api.example.com or self-hosted base URL",
+                    keyboardType = KeyboardType.Uri
+                )
+            }
             item {
                 Column {
                     Text(
@@ -737,7 +760,7 @@ fun AddEditScreen(
                 }
             }
 
-            item {
+            if (credentialLike) item {
                 DropdownRow(
                     label = "Environment",
                     value = environment.ifBlank { "Not set" },
@@ -746,7 +769,7 @@ fun AddEditScreen(
                 )
             }
 
-            item {
+            if (credentialLike) item {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -953,6 +976,7 @@ fun AddEditScreen(
                                 usedByApps = usedByApps,
                                 usedByWebsites = usedByWebsites.trim(),
                                 usedByDesktop = usedByDesktop.trim(),
+                                endpoint = endpoint.trim(),
                                 generateUrl = generateUrl.trim(),
                                 docsUrl = docsUrl.trim(),
                                 usage = usage.trim(),
@@ -968,7 +992,7 @@ fun AddEditScreen(
                                 fileNameHint = fileNameHint.takeIf { it.isNotBlank() },
                                 isTemplate = isTemplate,
                                 burnAfterRead = burnAfterRead,
-                                secretOptional = noSecret,
+                                secretOptional = noSecret && secretToggle,
                                 policy = policies,
                                 compositeTemplate = if (type == EntryType.COMPOSITE) compositeTemplate else "",
                                 compositeBindings = if (type == EntryType.COMPOSITE) compositeBindings else emptyMap()
@@ -1286,3 +1310,66 @@ private val expiryChoices = listOf(
     "90 days" to 90,
     "1 year" to 365
 )
+
+/** What the value field is called for each entry type. */
+private fun EntryType.contentLabel(): String = when (this) {
+    EntryType.TOKEN -> "Token"
+    EntryType.API -> "API key"
+    EntryType.SECRET -> "Secret"
+    EntryType.JSON -> "JSON value"
+    EntryType.TEXT -> "Text"
+    EntryType.NOTE -> "Note"
+    EntryType.LINK -> "URL"
+    EntryType.MODULE -> "Release URL"
+    EntryType.ADB -> "ADB command"
+    EntryType.SSH -> "Password or private key"
+    EntryType.COLOR -> "Hex colour"
+    EntryType.NUMBER -> "Value"
+    EntryType.COMPOSITE -> "Generated value"
+    EntryType.CONTEXT -> "Context"
+    EntryType.PROMPT -> "Prompt"
+    EntryType.SKILL -> "Instructions"
+    EntryType.COMMAND -> "Command"
+}
+
+private fun EntryType.contentHint(editing: Boolean): String = when (this) {
+    EntryType.TOKEN -> if (editing) "Leave blank to keep the current token" else "Paste the bearer token or PAT"
+    EntryType.API -> if (editing) "Leave blank to keep the current key" else "Paste the API key"
+    EntryType.SECRET -> if (editing) "Leave blank to keep the current secret" else "Paste the secret"
+    EntryType.JSON -> if (editing) "Leave blank to keep the current JSON value" else "{ \"type\": \"service_account\", … }"
+    EntryType.TEXT -> "Any plain text value"
+    EntryType.NOTE -> "Write the note, recovery codes, or anything you need to keep"
+    EntryType.LINK -> "https://…"
+    EntryType.MODULE -> "https://github.com/owner/repo/releases/…"
+    EntryType.ADB -> "adb shell pm clear com.example.app"
+    EntryType.SSH -> "Password, key passphrase, or the private key block"
+    EntryType.COLOR -> "#1B47A6"
+    EntryType.NUMBER -> "42"
+    EntryType.COMPOSITE -> "The generated value is produced from the template and bindings"
+    EntryType.CONTEXT -> "Paste the reference context or file contents"
+    EntryType.PROMPT -> "Write the reusable prompt"
+    EntryType.SKILL -> "Write the agent instructions or skill"
+    EntryType.COMMAND -> "Write the command or runnable recipe"
+}
+
+/** Only secrets and generated artifacts are masked; notes, URLs and commands stay readable. */
+private fun EntryType.contentMasked(): Boolean =
+    kind == ValueKind.SECRET || this == EntryType.COMPOSITE
+
+private fun EntryType.contentMonospace(): Boolean = when (this) {
+    EntryType.JSON, EntryType.ADB, EntryType.COMMAND, EntryType.COMPOSITE -> true
+    else -> false
+}
+
+private fun EntryType.contentMinHeight(): Int = when (this) {
+    EntryType.NOTE -> 180
+    EntryType.CONTEXT, EntryType.PROMPT, EntryType.SKILL, EntryType.COMMAND -> 140
+    EntryType.SSH, EntryType.JSON -> 110
+    else -> 96
+}
+
+private fun EntryType.contentKeyboard(): KeyboardType = when (this) {
+    EntryType.LINK, EntryType.MODULE -> KeyboardType.Uri
+    EntryType.NUMBER, EntryType.COLOR -> KeyboardType.Text
+    else -> KeyboardType.Text
+}

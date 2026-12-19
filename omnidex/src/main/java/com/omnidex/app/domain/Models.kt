@@ -115,6 +115,8 @@ data class VaultEntry(
     val usedByApps: List<String> = emptyList(),
     val usedByWebsites: String = "",
     val usedByDesktop: String = "",
+    /** Where the service lives: API base URL, self-hosted instance or broker endpoint. */
+    val endpoint: String = "",
     val secret: String = "",
     /** True when the user explicitly said this entry has no key/token. */
     val secretOptional: Boolean = false,
