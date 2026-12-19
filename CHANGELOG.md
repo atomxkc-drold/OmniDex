@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.21.0 — Key-derivation cleanup and Canary skeleton
+
+### Security
+- PBKDF2 `PBEKeySpec` is cleared after derivation, so the password copy does
+  not linger after unlock.
+- Failed password attempts zero the derived key before returning.
+- Verified the 1.20 audit cache clear, synchronized audit I/O and Canary
+  off-main-thread loading remain in place.
+
+### UI
+- Canary Events now shows a shimmer skeleton while the sealed log loads,
+  matching History, instead of a bare text line.
+- The used-by app icon in vault rows now has an accessibility label naming the
+  app, so screen readers announce which app uses the credential.
+
+### Version
+- `versionCode 22`, `versionName 1.21.0`.
+
 ## 1.20.0 — Audit-memory and Canary-load hardening
 
 ### Security

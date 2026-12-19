@@ -119,9 +119,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         )
         val verifier = SecurePrefs.getVerifier(appContext)
         if (verifier == null) {
+            key.fill(0)
             return "This vault predates password checks. Unlock with biometrics once to enable it."
         }
         if (!PasswordVerifier.matches(key, verifier)) {
+            key.fill(0)
             AuditLogger.log(appContext, "unlock_failed")
             return "Incorrect master password"
         }

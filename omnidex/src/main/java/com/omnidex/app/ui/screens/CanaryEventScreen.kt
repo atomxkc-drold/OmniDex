@@ -1,6 +1,8 @@
 package com.omnidex.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,6 +36,8 @@ import com.omnidex.app.security.AuditLogger
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.GlassSurface
 import com.omnidex.app.ui.components.RoundIconButton
+import com.omnidex.app.ui.motion.shimmerBrush
+import com.omnidex.app.ui.theme.rowShape
 import com.omnidex.app.ui.components.TagPill
 import com.omnidex.app.ui.theme.OmniDexTheme
 import kotlinx.coroutines.Dispatchers
@@ -111,7 +116,18 @@ fun CanaryEventScreen(
         )
 
         if (eventState == null) {
-            Text("Reading canary events…", color = colors.textSecondary, fontSize = 12.sp)
+            val brush = shimmerBrush(colors.accent)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(58.dp)
+                            .clip(rowShape(OmniDexTheme.settings.cornerScale))
+                            .background(brush)
+                    )
+                }
+            }
             return@Column
         }
 

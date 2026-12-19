@@ -76,6 +76,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.geometry.Offset
@@ -85,6 +88,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omnidex.app.data.SwipeAction
+import com.omnidex.app.domain.AppCatalog
 import com.omnidex.app.domain.EntryType
 import com.omnidex.app.domain.Severity
 import com.omnidex.app.domain.VaultEntry
@@ -112,7 +116,6 @@ import androidx.compose.animation.togetherWith
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalContext
 
 private const val FILTER_ALL = "All"
 private const val FILTER_CONTEXT = "Context"
@@ -498,6 +501,7 @@ private fun EntryRow(
 ) {
     val colors = OmniDexTheme.colors
     val settings = OmniDexTheme.settings
+    val context = LocalContext.current
     val density = LocalDensity.current
     val threshold = with(density) { 92.dp.toPx() }
     val rightAction = SwipeAction.from(settings.leftSwipe)
@@ -613,7 +617,16 @@ private fun EntryRow(
                     val usedByPackage = entry.usedByApps.firstOrNull()
                     if (settings.showUsedByIcon && usedByPackage != null) {
                         Spacer(Modifier.width(6.dp))
-                        AppIcon(packageName = usedByPackage, size = 15.dp)
+                        val usedByLabel = remember(usedByPackage) {
+                            AppCatalog.labelFor(context, usedByPackage)
+                        }
+                        Box(
+                            Modifier.semantics {
+                                contentDescription = "Used by $usedByLabel"
+                            }
+                        ) {
+                            AppIcon(packageName = usedByPackage, size = 15.dp)
+                        }
                     }
                     val visibleLintFlags = entry.lintFlags.filter {
                         "${entry.id}:${it.ruleId}" !in OmniDexTheme.settings.dismissedLintFlags

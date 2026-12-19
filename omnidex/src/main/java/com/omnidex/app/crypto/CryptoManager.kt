@@ -35,8 +35,14 @@ object CryptoManager {
         iterations: Int = PBKDF2_ITERATIONS
     ): ByteArray {
         val spec = PBEKeySpec(password, salt, iterations, PBKDF2_KEY_LENGTH)
-        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        return factory.generateSecret(spec).encoded
+        return try {
+            javax.crypto.SecretKeyFactory
+                .getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec)
+                .encoded
+        } finally {
+            spec.clearPassword()
+        }
     }
 
     /** Generate a cryptographically random salt for key derivation. */
