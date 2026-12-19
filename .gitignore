@@ -11,6 +11,8 @@ local.properties
 **/kapt/
 
 # IDE
+.antigem/
+AGENTS.md
 .idea/
 .harness/
 

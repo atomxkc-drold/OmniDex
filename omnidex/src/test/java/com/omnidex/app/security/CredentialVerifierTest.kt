@@ -24,7 +24,7 @@ class CredentialVerifierTest {
 
     private fun entry(
         brand: String = "openai",
-        secret: String = "sk-proj-Ab3xK9mQ2pL7vR4tN8wZ1c",
+        secret: String = "sk-test-not-a-real-secret",
         type: EntryType = EntryType.API,
         extras: Map<String, String> = emptyMap()
     ) = VaultEntry(
