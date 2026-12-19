@@ -6,6 +6,7 @@
   <img alt="Android 8.0+" src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.x-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack-Compose-4285F4?logo=jetpackcompose&logoColor=white">
+  <a href="https://github.com/atomxkc-drold/OmniDex/actions/workflows/build.yml"><img alt="Android CI" src="https://github.com/atomxkc-drold/OmniDex/actions/workflows/build.yml/badge.svg"></a>
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-C6CE33">
   <img alt="Version" src="https://img.shields.io/badge/version-1.21.0-1B47A6">
 </p>
