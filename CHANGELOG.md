@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.22.0 — HTTPS-only viewer and live policy checks
+
+### Security
+- The in-app viewer now follows **HTTPS only**. A shared, unit-tested
+  `WebLinkPolicy` rejects http, file, content and javascript links, and the
+  unused external `ACTION_VIEW` path was removed.
+- Context-sensitive access policies (time window, charging, rooted device,
+  screenshots allowed) are no longer served from the 30-second cache; they are
+  re-evaluated on every access.
+- Verifying an unsaved entry now evaluates that entry's own policies too, so a
+  policy set in the editor cannot be bypassed by the pre-save network check.
+
+### Verified
+- 1.21 PBKDF2 key-spec clearing and failed-unlock key zeroing are present.
+- 1.20 audit-cache clearing, synchronized audit I/O and off-main-thread Canary
+  loading are present.
+- The cookie option remains under Settings → Security, off by default.
+
+### Version
+- `versionCode 23`, `versionName 1.22.0`.
+
 ## 1.21.0 — Key-derivation cleanup and Canary skeleton
 
 ### Security

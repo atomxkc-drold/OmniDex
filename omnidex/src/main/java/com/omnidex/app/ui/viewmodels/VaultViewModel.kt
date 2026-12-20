@@ -231,9 +231,14 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     ): VerificationReport {
         val r = repo()
         val stored = if (candidate.id != 0L) r?.getById(candidate.id) else null
-        val decision = stored?.let {
-            AccessPolicyEngine.evaluate(it, appContext, settingsRepo.current)
-        }
+        val decision = if (
+            stored != null ||
+            candidate.policy.isNotEmpty() ||
+            settingsRepo.current.policyDefaultDenyForProduction
+        ) {
+            AccessPolicyEngine.evaluate(stored ?: candidate, appContext, settingsRepo.current)
+        } else null
+        if (candidate.id == 0L) AccessPolicyEngine.clearCache()
         if (decision != null && !decision.allow) {
             return VerificationReport(
                 status = VerificationStatus.FAILED,

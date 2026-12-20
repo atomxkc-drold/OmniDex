@@ -124,8 +124,7 @@ class MainActivity : FragmentActivity() {
                     viewModel = viewModel,
                     settings = settings,
                     lockState = lockState,
-                    onRequestBiometric = { promptBiometric(settings) },
-                    onOpenExternal = { url -> openExternally(url) }
+                    onRequestBiometric = { promptBiometric(settings) }
                 )
             }
         }
@@ -215,11 +214,6 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun openExternally(url: String) {
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-            .onFailure { toast("No app can open that link") }
-    }
-
     override fun onStart() {
         super.onStart()
         biometricPrompted = false
@@ -249,8 +243,7 @@ class MainActivity : FragmentActivity() {
         viewModel: VaultViewModel,
         settings: AppSettings,
         lockState: VaultViewModel.LockState,
-        onRequestBiometric: () -> Unit,
-        onOpenExternal: (String) -> Unit
+        onRequestBiometric: () -> Unit
     ) {
         // Back stack: every push keeps the page underneath, so a back gesture
         // always returns to where the user came from instead of resetting.
@@ -322,10 +315,8 @@ class MainActivity : FragmentActivity() {
         }
 
         fun handleOpen(url: String) {
-            val parsed = runCatching { Uri.parse(url) }.getOrNull()
-            val scheme = parsed?.scheme?.lowercase()
-            if (scheme != "http" && scheme != "https") {
-                toast("Blocked a non-web link")
+            if (!com.omnidex.app.security.WebLinkPolicy.isAllowed(url)) {
+                toast("Only HTTPS links open in the app viewer")
                 return
             }
             // Console/docs links always open inside the app viewer.
@@ -901,16 +892,14 @@ class MainActivity : FragmentActivity() {
                         cookieManager.setAcceptThirdPartyCookies(this, false)
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, target: String): Boolean {
-                                val scheme = runCatching { android.net.Uri.parse(target).scheme }.getOrNull()?.lowercase()
-                                return scheme != "http" && scheme != "https"
+                                return !com.omnidex.app.security.WebLinkPolicy.isAllowed(target)
                             }
 
                             override fun shouldOverrideUrlLoading(
                                 view: WebView,
                                 request: android.webkit.WebResourceRequest
                             ): Boolean {
-                                val scheme = request.url.scheme?.lowercase()
-                                return scheme != "http" && scheme != "https"
+                                return !com.omnidex.app.security.WebLinkPolicy.isAllowed(request.url.toString())
                             }
 
                             override fun onPageFinished(view: WebView, url: String) {
