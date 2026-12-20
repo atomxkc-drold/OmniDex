@@ -128,6 +128,7 @@ fun AddEditScreen(
     var usedByApps by remember(existing?.id) { mutableStateOf(existing?.usedByApps ?: emptyList()) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var brandId by remember(existing?.id) { mutableStateOf(existing?.brandId ?: initialBrandId ?: "") }
+    var providerMatchedByTitle by remember(existing?.id) { mutableStateOf(false) }
     var type by remember(existing?.id) {
         mutableStateOf(initialType?.let { EntryType.from(it) } ?: EntryType.from(existing?.type))
     }
@@ -265,6 +266,7 @@ fun AddEditScreen(
         val match = namedMatches.maxByOrNull { it.name.length } ?: prefixMatches.singleOrNull()
         if (match != null) {
             brandId = match.id
+            providerMatchedByTitle = true
             if (category == EntryCategories.OTHER) category = match.category
             val nextVariants = ServiceProfiles.of(match.id, match.category).variants
             variant = nextVariants.firstOrNull() ?: ""
@@ -279,7 +281,10 @@ fun AddEditScreen(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            CustomLogos.save(context, uri)?.let { saved -> brandId = saved }
+            CustomLogos.save(context, uri)?.let { saved ->
+                brandId = saved
+                providerMatchedByTitle = false
+            }
         }
     }
 
@@ -446,7 +451,9 @@ fun AddEditScreen(
                     SettingsRow(
                         leading = { BrandTile(brandId, title.ifBlank { "No provider" }, size = 34.dp) },
                         title = BrandCatalog.by(brandId)?.name ?: "No provider",
-                        supporting = BrandCatalog.by(brandId)?.category ?: "Provider details hidden for this entry",
+                        supporting = BrandCatalog.by(brandId)?.category?.let { category ->
+                            if (providerMatchedByTitle) "$category · matched from title" else category
+                        } ?: "Provider details hidden for this entry",
                         trailing = {
                             Text(
                                 if (pickerOpen) "Close" else "Change",
@@ -476,7 +483,10 @@ fun AddEditScreen(
                                             if (brandId.isBlank() || CustomLogos.isCustom(brandId)) colors.accentSoft
                                             else colors.row
                                         )
-                                        .clickable { brandId = "" }
+                                        .clickable {
+                                            brandId = ""
+                                            providerMatchedByTitle = false
+                                        }
                                         .padding(vertical = 10.dp, horizontal = 6.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
@@ -491,6 +501,7 @@ fun AddEditScreen(
                                     selected = brand.id == brandId,
                                     onClick = {
                                         brandId = brand.id
+                                        providerMatchedByTitle = false
                                         if (title.isBlank()) title = brand.name
                                         if (generateUrl.isBlank()) generateUrl = brand.consoleUrl
                                         if (category == EntryCategories.OTHER) category = brand.category

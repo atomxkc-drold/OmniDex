@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.23.0 — Favourites filter and lock clipboard wipe
+
+### Added
+- **Favourites** filter chip in the vault, with a filter-aware empty state.
+- The provider card shows **“matched from title”** when auto-detection filled it,
+  and clears that hint when the provider is chosen manually.
+
+### Security
+- Locking the vault now clears the clipboard only if it still contains the last
+  copied OmniDex secret, so unrelated clipboard content is untouched.
+
+### Version
+- `versionCode 24`, `versionName 1.23.0`.
+
 ## 1.22.0 — HTTPS-only viewer and live policy checks
 
 ### Security

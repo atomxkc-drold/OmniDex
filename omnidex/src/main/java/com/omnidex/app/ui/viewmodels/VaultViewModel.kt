@@ -188,6 +188,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun lock() {
         if (_lockState.value == LockState.UNLOCKED) {
             Session.clear()
+            com.omnidex.app.security.ClipboardGuard.clearCopied(appContext)
             repository.value = null
             _lockState.value = LockState.LOCKED
             _projectionEntries.value = emptyList()
@@ -209,6 +210,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             loader.diskCache?.clear()
         }
         AuditLogger.clear(appContext)
+        com.omnidex.app.security.ClipboardGuard.clearCopied(appContext)
         Session.clear()
         repository.value = null
         _lockState.value = LockState.SETUP

@@ -120,6 +120,7 @@ import androidx.compose.runtime.LaunchedEffect
 private const val FILTER_ALL = "All"
 private const val FILTER_CONTEXT = "Context"
 private const val FILTER_SESSION = "Session"
+private const val FILTER_FAVORITES = "Favourites"
 private const val FILTER_VERIFIED = "Verified"
 private const val FILTER_REVIEW = "Needs review"
 
@@ -187,6 +188,7 @@ fun VaultScreen(
                 FILTER_ALL -> true
                 FILTER_CONTEXT -> it.isContext
                 FILTER_SESSION -> false
+                FILTER_FAVORITES -> it.favorite
                 FILTER_VERIFIED -> it.verification == VerificationStatus.VERIFIED
                 FILTER_REVIEW -> it.verification == VerificationStatus.FAILED ||
                     it.verification == VerificationStatus.PARTIAL
@@ -252,7 +254,7 @@ fun VaultScreen(
                     Spacer(Modifier.height(12.dp))
                     ChipRow(
                         options = listOf(
-                            FILTER_ALL, FILTER_CONTEXT, FILTER_SESSION,
+                            FILTER_ALL, FILTER_CONTEXT, FILTER_SESSION, FILTER_FAVORITES,
                             FILTER_VERIFIED, FILTER_REVIEW
                         ) + EntryType.editorOrder.filterNot { it.isContext }.map { it.label },
                         selected = filter,
@@ -325,6 +327,7 @@ fun VaultScreen(
                         },
                         text = when {
                             query.isNotBlank() -> "Try a shorter word or clear the search."
+                            filter == FILTER_FAVORITES -> "Star an entry to pin it in this filter."
                             filter == FILTER_VERIFIED -> "Run Verify before saving an entry and it appears here."
                             filter == FILTER_REVIEW -> "No entries are waiting on a failed or partial check."
                             filter != FILTER_ALL -> "No entries match this filter yet."

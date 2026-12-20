@@ -16,6 +16,7 @@ object ClipboardGuard {
     private const val DEFAULT_CLEAR_MS = 45_000L
 
     private var timer: CountDownTimer? = null
+    private var lastCopied: String? = null
 
     fun copy(
         context: Context,
@@ -25,13 +26,17 @@ object ClipboardGuard {
     ) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, value))
+        lastCopied = value
         AuditLogger.log(context, AuditLogger.EVENT_COPY, label)
         cancel()
         if (clearAfterMs <= 0L || clearAfterMs == Long.MAX_VALUE) return
         timer = object : CountDownTimer(clearAfterMs, 1000L) {
             override fun onTick(millisUntilFinished: Long) = Unit
             override fun onFinish() {
-                Handler(Looper.getMainLooper()).post { clearIfMatches(context, value) }
+                Handler(Looper.getMainLooper()).post {
+                    clearIfMatches(context, value)
+                    if (lastCopied == value) lastCopied = null
+                }
             }
         }.start()
     }
@@ -51,5 +56,12 @@ object ClipboardGuard {
     fun cancel() {
         timer?.cancel()
         timer = null
+    }
+
+    /** Best-effort wipe of the copied secret when the vault locks. */
+    fun clearCopied(context: Context) {
+        lastCopied?.let { clearIfMatches(context, it) }
+        lastCopied = null
+        cancel()
     }
 }
