@@ -112,13 +112,26 @@ emulator checks are advisory; a compromised OS can always observe the UI.
 - `{OmniDEX}` wordmark on the vault and unlock screens, real launcher icons where an app is
   installed, and a draggable 66 dp add button whose action menu follows it.
 
+### Screenshots
+
+The vault enables `FLAG_SECURE` by default, so these were taken with OmniDex's own "Allow
+screenshots" switch. The dark theme uses the bundled black wallpaper.
+
+<p align="center">
+  <img src="docs/screenshots/vault-light.jpg" width="30%" alt="Vault, light theme">
+  <img src="docs/screenshots/insights-light.jpg" width="30%" alt="Insights, light theme">
+  <img src="docs/screenshots/groups-dark.jpg" width="30%" alt="Provider groups, dark theme">
+</p>
+<p align="center">
+  <img src="docs/screenshots/vault-dark.jpg" width="30%" alt="Vault, dark theme">
+  <img src="docs/screenshots/insights-dark.jpg" width="30%" alt="Insights, dark theme">
+  <img src="docs/screenshots/history-dark.jpg" width="30%" alt="Audit history, dark theme">
+</p>
+
 ### Not included on purpose
 - No cloud sync, telemetry, analytics or third-party SDKs.
 - No QR/NFC transfer yet. Earlier placeholder code was removed rather than shipping fake
   cryptography. Use the encrypted export/import flow.
-
-> Screenshots are intentionally omitted: the vault enables `FLAG_SECURE` by default, so system
-> screenshots come out black. That switch is the point.
 
 ## Build
 
