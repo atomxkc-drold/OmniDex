@@ -27,6 +27,7 @@ import com.omnidex.app.security.ComposerEngine
 import com.omnidex.app.security.ContextProjectionEngine
 import com.omnidex.app.security.CredentialLinter
 import com.omnidex.app.security.CredentialVerifier
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -92,12 +94,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- unlock
 
-    fun setupVault(password: String): String? {
-        if (password.length < 8) return "Use at least 8 characters"
-        return runCatching {
+    suspend fun setupVault(password: String): String? = withContext(Dispatchers.Default) {
+        if (password.length < 8) return@withContext "Use at least 8 characters"
+        return@withContext runCatching {
             val salt = CryptoManager.generateSalt()
             val iterations = 210_000
-            val key = CryptoManager.deriveMasterKey(password.toCharArray(), salt, iterations)
+            val passwordChars = password.toCharArray()
+            val key = try {
+                CryptoManager.deriveMasterKey(passwordChars, salt, iterations)
+            } finally {
+                passwordChars.fill('\u0000')
+            }
             SecurePrefs.saveSalt(appContext, salt)
             SecurePrefs.saveIterations(appContext, iterations)
             SecurePrefs.saveVerifier(appContext, PasswordVerifier.create(key))
@@ -110,26 +117,32 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Returns null on success, or a message to show. */
-    fun unlockWithPassword(password: String): String? {
-        val salt = SecurePrefs.getSalt(appContext) ?: return "Vault salt is missing — reset required"
-        val key = CryptoManager.deriveMasterKey(
-            password.toCharArray(),
-            salt,
-            SecurePrefs.getIterations(appContext)
-        )
+    suspend fun unlockWithPassword(password: String): String? = withContext(Dispatchers.Default) {
+        val salt = SecurePrefs.getSalt(appContext)
+            ?: return@withContext "Vault salt is missing — reset required"
+        val passwordChars = password.toCharArray()
+        val key = try {
+            CryptoManager.deriveMasterKey(
+                passwordChars,
+                salt,
+                SecurePrefs.getIterations(appContext)
+            )
+        } finally {
+            passwordChars.fill('\u0000')
+        }
         val verifier = SecurePrefs.getVerifier(appContext)
         if (verifier == null) {
             key.fill(0)
-            return "This vault predates password checks. Unlock with biometrics once to enable it."
+            return@withContext "This vault predates password checks. Unlock with biometrics once to enable it."
         }
         if (!PasswordVerifier.matches(key, verifier)) {
             key.fill(0)
             AuditLogger.log(appContext, "unlock_failed")
-            return "Incorrect master password"
+            return@withContext "Incorrect master password"
         }
         healWrappedKey(key)
         attachSession(key)
-        return null
+        null
     }
 
     /**
@@ -148,7 +161,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun unlockWithBiometricKey(key: ByteArray) {
+    suspend fun unlockWithBiometricKey(key: ByteArray) = withContext(Dispatchers.Default) {
         if (SecurePrefs.getVerifier(appContext) == null) {
             runCatching { SecurePrefs.saveVerifier(appContext, PasswordVerifier.create(key)) }
         }
@@ -182,11 +195,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         Session.set(key, repo)
         repository.value = repo
         _lockState.value = LockState.UNLOCKED
-        refreshLint()
+        viewModelScope.launch { refreshLint() }
     }
 
     fun lock() {
         if (_lockState.value == LockState.UNLOCKED) {
+            Session.repository?.close()
             Session.clear()
             com.omnidex.app.security.ClipboardGuard.clearCopied(appContext)
             repository.value = null
@@ -199,6 +213,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun resetVault() {
+        Session.repository?.discard()
         SecurePrefs.reset(appContext)
         settingsRepo.reset()
         com.omnidex.app.data.WallpaperStore.clear(appContext)
@@ -392,11 +407,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         return CredentialLinter.lint(entry, plaintext, deepScan = deep)
     }
 
-    /** Re-checks every stored credential. Returns the number of entries scanned. */
-    fun refreshLint(): Int {
-        val r = repo() ?: return 0
+    /** Re-checks every stored credential off the main thread. Returns the number of entries scanned. */
+    suspend fun refreshLint(): Int = withContext(Dispatchers.Default) {
+        val r = repo() ?: return@withContext 0
         val settings = settingsRepo.current
-        if (!settings.credentialLintEnabled) return 0
+        if (!settings.credentialLintEnabled) return@withContext 0
         val results = mutableMapOf<Long, List<LintFlag>>()
         r.all.forEach { entry ->
             val plain = if (EntryType.from(entry.type).isSecret) r.decryptValue(entry.secret) else ""
@@ -405,7 +420,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         r.applyLintResults(results)
         settingsRepo.update { it.copy(lastLintRunAt = System.currentTimeMillis()) }
         AuditLogger.log(appContext, "lint_run", "${results.size} entries")
-        return results.size
+        results.size
     }
 
     fun deleteEntry(id: Long) {
@@ -538,7 +553,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun importJson(entries: List<VaultEntry>) {
         repo()?.replaceAll(entries)
-        refreshLint()
+        viewModelScope.launch { refreshLint() }
     }
 
     /** Decodes a decrypted export payload and replaces the vault. */
@@ -578,7 +593,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
         r.replaceAll(existing + prepared)
         AuditLogger.log(appContext, "import", "${prepared.size} entries merged")
-        refreshLint()
+        viewModelScope.launch { refreshLint() }
         val unreadable = prepared.count { entry ->
             entry.secret.isNotBlank() && r.decryptValue(entry.secret).isBlank()
         }
@@ -588,6 +603,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // Context Projection
+    /** ActivityManager/ClipboardManager queries are binder calls: keep them off the frame. */
     fun refreshProjection(context: android.content.Context) {
         val s = settingsRepo.current
         if (!s.contextProjectionEnabled) {
@@ -598,11 +614,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             _projectionEntries.value = emptyList()
             return
         }
-        val foreground = ContextProjectionEngine.getForegroundPackage(context)
-        val mimes = ContextProjectionEngine.getClipboardMimeTypes(context)
-        val scored = ContextProjectionEngine.scoreEntries(entries.value, foreground, mimes)
-        val top = scored.take(s.contextProjectionMaxCount.coerceIn(1, 5)).map { it.first }
-        _projectionEntries.value = top
+        viewModelScope.launch {
+            val probe = withContext(Dispatchers.IO) {
+                ContextProjectionEngine.getForegroundPackage(context) to
+                    ContextProjectionEngine.getClipboardMimeTypes(context)
+            }
+            val scored = withContext(Dispatchers.Default) {
+                ContextProjectionEngine.scoreEntries(entries.value, probe.first, probe.second)
+            }
+            val top = scored.take(s.contextProjectionMaxCount.coerceIn(1, 5)).map { it.first }
+            _projectionEntries.value = top
+        }
     }
 
     fun dismissProjection() {
@@ -724,7 +746,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         )
         r.upsert(rolledBack)
         AccessPolicyEngine.clearCache()
-        if (settingsRepo.current.credentialLintEnabled) refreshLint()
+        if (settingsRepo.current.credentialLintEnabled) viewModelScope.launch { refreshLint() }
         AuditLogger.log(appContext, "history_rollback", entry.title)
         return true
     }

@@ -40,6 +40,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,7 +73,12 @@ fun AppPickerSheet(
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
-    val apps = remember { AppCatalog.installedApps(context) }
+    var apps by remember { mutableStateOf<List<com.omnidex.app.domain.InstalledApp>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        apps = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            AppCatalog.installedApps(context)
+        }
+    }
     var query by remember { mutableStateOf("") }
     // User apps are the useful default; system apps are opt-in.
     var showSystem by remember { mutableStateOf(false) }

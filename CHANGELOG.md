@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.24.0 — Key-buffer cleanup and envelope validation
+
+### Security
+- Export/import PBKDF2-derived key bytes are zeroed after use.
+- Password character arrays are zeroed immediately after master-key derivation.
+- Imported export envelopes must have a 16-byte salt, 12-byte IV and non-empty
+  ciphertext before PBKDF2 runs; malformed sizes are rejected.
+- Canary generation reuses one `SecureRandom` instead of creating one per
+  character.
+
+### Verified
+- HTTPS-only viewer, policy re-evaluation, PBKDF2 iteration caps, audit cache
+  clearing, cookie opt-in and clipboard-on-lock wipe remain in place.
+
+### Version
+- `versionCode 25`, `versionName 1.24.0`.
+
 ## 1.23.0 — Favourites filter and lock clipboard wipe
 
 ### Added

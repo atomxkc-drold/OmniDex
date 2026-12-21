@@ -17,8 +17,8 @@ android {
         applicationId = "com.omnidex.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 24
-        versionName = "1.23.0"
+        versionCode = 25
+        versionName = "1.24.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
@@ -66,6 +66,22 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+/**
+ * Strong skipping memoises lambdas and lets composables with unstable
+ * parameters (VaultEntry holds Lists/Maps, so it is unstable) skip when the
+ * same instance comes back. Without it every LazyColumn row re-runs on each
+ * parent recomposition, e.g. on every keystroke in the vault search field.
+ * It is the default in Compose 2.0; this enables it for the 1.5.x compiler.
+ */
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    kotlinOptions {
+        freeCompilerArgs = freeCompilerArgs + listOf(
+            "-P",
+            "plugin:androidx.compose.compiler.plugins.kotlin:strongSkipping=true"
+        )
     }
 }
 

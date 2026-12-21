@@ -4,9 +4,15 @@ import android.content.Context
 import com.omnidex.app.crypto.CryptoManager
 import com.omnidex.app.domain.LegacyKeyEntry
 import com.omnidex.app.domain.VaultEntry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -31,8 +37,41 @@ class VaultRepository(
     private val _entries = MutableStateFlow<List<VaultEntry>>(emptyList())
     val entries: StateFlow<List<VaultEntry>> = _entries.asStateFlow()
 
+    /**
+     * Writes are serialised on the IO dispatcher and conflated, so a burst of
+     * usage-counter updates collapses into one encrypt-and-store pass instead
+     * of blocking the frame that produced them.
+     */
+    private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val writes = Channel<List<VaultEntry>>(Channel.CONFLATED)
+
+    @Volatile
+    private var discarded = false
+    private val writer = writeScope.launch {
+        for (snapshot in writes) {
+            if (discarded) continue
+            runCatching { SecurePrefs.saveVault(context, json.encodeToString(snapshot)) }
+        }
+    }
+
     init {
         reload()
+    }
+
+    /** Stops the background writer once the session is locked or replaced. */
+    fun close() {
+        writes.close()
+        writeScope.launch {
+            writer.join()
+            writeScope.cancel()
+        }
+    }
+
+    /** Drops any queued write without flushing (used when the vault is reset). */
+    fun discard() {
+        discarded = true
+        writes.close()
+        writeScope.cancel()
     }
 
     /** Re-read the encrypted blob (also migrates a pre-rebuild vault). */
@@ -152,7 +191,7 @@ class VaultRepository(
             compareByDescending<VaultEntry> { it.favorite }.thenByDescending { it.updatedAt }
         )
         _entries.value = ordered
-        SecurePrefs.saveVault(context, json.encodeToString(ordered))
+        writes.trySend(ordered)
     }
 
     fun exportJson(): String = json.encodeToString(_entries.value)

@@ -89,6 +89,7 @@ fun OmniDexTheme(
         LocalDensity provides density,
         LocalAppColors provides colors,
         LocalAppSettings provides settings,
+        com.omnidex.app.ui.motion.LocalTactileTaps provides settings.tactile,
         LocalMotionScale provides motionScale
     ) {
         MaterialTheme(

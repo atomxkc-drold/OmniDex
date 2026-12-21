@@ -150,6 +150,14 @@ fun MeshScreen(
                             }
                         }
                 ) {
+                    val labelLayouts = remember(graph, labelStyle, textMeasurer) {
+                        graph.nodes.associate { node ->
+                            val label = node.entry.title.ifBlank { "Untitled" }.let {
+                                if (it.length > 18) it.take(17) + "…" else it
+                            }
+                            node.entry.id to textMeasurer.measure(label, labelStyle)
+                        }
+                    }
                     Canvas(Modifier.fillMaxSize()) {
                         val centerX = size.width / 2f
                         val centerY = size.height / 2f
@@ -202,10 +210,7 @@ fun MeshScreen(
                                 radius = radius * 0.32f,
                                 center = point
                             )
-                            val label = node.entry.title.ifBlank { "Untitled" }.let {
-                                if (it.length > 18) it.take(17) + "…" else it
-                            }
-                            val layout = textMeasurer.measure(label, labelStyle)
+                            val layout = labelLayouts[node.entry.id] ?: return@forEach
                             val labelWidth = layout.size.width.toFloat()
                             val labelHeight = layout.size.height.toFloat()
                             val labelTop = (point.y + radius + 5.dp.toPx())

@@ -81,34 +81,44 @@ fun HealthReportScreen(
 ) {
     val colors = OmniDexTheme.colors
     val dismissed = settings.dismissedLintFlags
-    val allFlags = entries
-        .flatMap { entry ->
-            entry.lintFlags
-                .filter { flag -> "${entry.id}:${flag.ruleId}" !in dismissed }
-                .map { flag -> entry to flag }
-        }
-        .sortedBy { (_, flag) ->
-            when (flag.severity) {
-                Severity.CRITICAL -> 0
-                Severity.WARNING -> 1
-                Severity.INFO -> 2
+    // Aggregation only reruns when the vault or the dismissal set actually changes.
+    val allFlags = remember(entries, dismissed) {
+        entries
+            .flatMap { entry ->
+                entry.lintFlags
+                    .filter { flag -> "${entry.id}:${flag.ruleId}" !in dismissed }
+                    .map { flag -> entry to flag }
+            }
+            .sortedBy { (_, flag) ->
+                when (flag.severity) {
+                    Severity.CRITICAL -> 0
+                    Severity.WARNING -> 1
+                    Severity.INFO -> 2
+                }
+            }
+    }
+    var filter by remember { mutableStateOf(HealthFilter.ALL) }
+    val visibleFlags = remember(allFlags, filter) {
+        allFlags.filter { (_, flag) ->
+            when (filter) {
+                HealthFilter.ALL -> true
+                HealthFilter.CRITICAL -> flag.severity == Severity.CRITICAL
+                HealthFilter.WARNING -> flag.severity == Severity.WARNING
+                HealthFilter.INFO -> flag.severity == Severity.INFO
             }
         }
-    var filter by remember { mutableStateOf(HealthFilter.ALL) }
-    val visibleFlags = allFlags.filter { (_, flag) ->
-        when (filter) {
-            HealthFilter.ALL -> true
-            HealthFilter.CRITICAL -> flag.severity == Severity.CRITICAL
-            HealthFilter.WARNING -> flag.severity == Severity.WARNING
-            HealthFilter.INFO -> flag.severity == Severity.INFO
+    }
+    val lastRun = remember(settings.lastLintRunAt) {
+        if (settings.lastLintRunAt > 0) {
+            SimpleDateFormat("d MMM · HH:mm", Locale.getDefault()).format(Date(settings.lastLintRunAt))
+        } else {
+            "never"
         }
     }
-    val dateFormat = SimpleDateFormat("d MMM · HH:mm", Locale.getDefault())
-    val lastRun = if (settings.lastLintRunAt > 0) dateFormat.format(Date(settings.lastLintRunAt)) else "never"
-    val critical = allFlags.count { it.second.severity == Severity.CRITICAL }
-    val warning = allFlags.count { it.second.severity == Severity.WARNING }
-    val info = allFlags.count { it.second.severity == Severity.INFO }
-    val affected = allFlags.map { it.first.id }.distinct().size
+    val critical = remember(allFlags) { allFlags.count { it.second.severity == Severity.CRITICAL } }
+    val warning = remember(allFlags) { allFlags.count { it.second.severity == Severity.WARNING } }
+    val info = remember(allFlags) { allFlags.count { it.second.severity == Severity.INFO } }
+    val affected = remember(allFlags) { allFlags.map { it.first.id }.distinct().size }
     val score = (100 - (critical * 14 + warning * 6 + info * 2)).coerceIn(0, 100)
     val scoreColor = when {
         score >= 85 -> colors.accent

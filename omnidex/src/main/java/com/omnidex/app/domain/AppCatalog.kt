@@ -23,7 +23,22 @@ data class InstalledApp(
  */
 object AppCatalog {
 
+    @Volatile
+    private var cachedApps: List<InstalledApp>? = null
+
+    /** Cached process-wide: the PackageManager sweep costs hundreds of IPC calls. */
     fun installedApps(context: Context): List<InstalledApp> {
+        cachedApps?.let { return it }
+        return synchronized(this) {
+            cachedApps ?: buildApps(context).also { cachedApps = it }
+        }
+    }
+
+    fun invalidateCache() {
+        cachedApps = null
+    }
+
+    private fun buildApps(context: Context): List<InstalledApp> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolved = runCatching {

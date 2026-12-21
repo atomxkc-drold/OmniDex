@@ -146,11 +146,15 @@ fun DotSlider(
 ) {
     val colors = OmniDexTheme.colors
     var widthPx by remember { mutableStateOf(0f) }
+    var lastEmit by remember { mutableStateOf(0L) }
     val span = (range.endInclusive - range.start).takeIf { it != 0f } ?: 1f
     val fraction = ((value - range.start) / span).coerceIn(0f, 1f)
 
-    fun emit(x: Float) {
+    fun emit(x: Float, force: Boolean = false) {
         if (widthPx <= 0f) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!force && now - lastEmit < 33L) return
+        lastEmit = now
         val f = (x / widthPx).coerceIn(0f, 1f)
         onValueChange(range.start + f * span)
     }
@@ -161,12 +165,17 @@ fun DotSlider(
             .height(34.dp)
             .onSizeChanged { widthPx = it.width.toFloat() }
             .pointerInput(Unit) {
-                detectTapGestures { offset -> emit(offset.x) }
+                detectTapGestures { offset -> emit(offset.x, force = true) }
             }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
-                    emit(change.position.x)
-                }
+                var lastX = 0f
+                detectHorizontalDragGestures(
+                    onDragEnd = { emit(lastX, force = true) },
+                    onHorizontalDrag = { change, _ ->
+                        lastX = change.position.x
+                        emit(lastX)
+                    }
+                )
             }
     ) {
         val canvasWidth = if (widthPx > 0f) widthPx else size.width

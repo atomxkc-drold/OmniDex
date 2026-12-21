@@ -108,6 +108,8 @@ data class VaultEntry(
     val id: Long = 0L,
     val title: String = "",
     val brandId: String = "",
+    /** Provider name for entries with a user-supplied logo ("custom:<file>"). */
+    val brandLabel: String = "",
     val variant: String = "",
     val type: String = EntryType.TOKEN.key,
     val account: String = "",
@@ -171,24 +173,32 @@ data class VaultEntry(
     @kotlinx.serialization.Transient
     val verification: VerificationStatus get() = VerificationStatus.from(verificationStatus)
 
+    /** Lazily built search index; recomputed only if this instance is copied. */
+    @kotlinx.serialization.Transient
+    private var haystackCache: String? = null
+
     fun matches(query: String): Boolean {
         if (query.isBlank()) return true
         val q = query.trim().lowercase()
-        return title.lowercase().contains(q) ||
-            account.lowercase().contains(q) ||
-            category.lowercase().contains(q) ||
-            type.lowercase().contains(q) ||
-            brandId.lowercase().contains(q) ||
-            usage.lowercase().contains(q) ||
+        // One pre-lowercased haystack per entry instance instead of ~14
+        // temporary strings on every keystroke.
+        return searchHaystack().contains(q) ||
             tags.any { it.lowercase().contains(q) } ||
-            usedBy.lowercase().contains(q) ||
-            usedByApps.any { it.lowercase().contains(q) } ||
-            usedByWebsites.lowercase().contains(q) ||
-            usedByDesktop.lowercase().contains(q) ||
-            (contextKind?.lowercase()?.contains(q) == true) ||
-            (projectScope?.lowercase()?.contains(q) == true) ||
-            (fileNameHint?.lowercase()?.contains(q) == true)
+            usedByApps.any { it.lowercase().contains(q) }
     }
+
+    /** Cached, lower-cased, NUL-separated copy of every searchable field. */
+    private fun searchHaystack(): String = haystackCache
+        ?: buildString(160) {
+            listOf(
+                title, account, category, type, brandId, brandLabel, usage,
+                usedBy, usedByWebsites, usedByDesktop,
+                contextKind.orEmpty(), projectScope.orEmpty(), fileNameHint.orEmpty()
+            ).forEach { field ->
+                append(field.lowercase())
+                append('\u0000')
+            }
+        }.also { haystackCache = it }
 
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean =
         expiresAt != null && expiresAt < now

@@ -68,6 +68,12 @@ import kotlin.math.sin
  */
 val LocalMotionScale = staticCompositionLocalOf { 1f }
 
+/**
+ * Haptic-tap preference on its own so every clickable in the app does not have
+ * to subscribe to the whole settings object.
+ */
+val LocalTactileTaps = staticCompositionLocalOf { true }
+
 object Motion {
     const val TAP = 130
     const val FAST = 180
@@ -109,7 +115,7 @@ fun <T> motionTween(
 fun Modifier.tactileClickable(
     enabled: Boolean = true,
     pressedScale: Float = 0.96f,
-    haptic: Boolean = OmniDexTheme.settings.tactile,
+    haptic: Boolean = LocalTactileTaps.current,
     onClick: () -> Unit
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }

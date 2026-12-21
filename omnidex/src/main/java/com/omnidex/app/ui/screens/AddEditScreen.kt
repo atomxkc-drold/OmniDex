@@ -24,9 +24,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -52,6 +54,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -125,9 +131,11 @@ fun AddEditScreen(
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var usedByApps by remember(existing?.id) { mutableStateOf(existing?.usedByApps ?: emptyList()) }
     var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
     var brandId by remember(existing?.id) { mutableStateOf(existing?.brandId ?: initialBrandId ?: "") }
+    var brandLabel by remember(existing?.id) { mutableStateOf(existing?.brandLabel ?: "") }
     var providerMatchedByTitle by remember(existing?.id) { mutableStateOf(false) }
     var type by remember(existing?.id) {
         mutableStateOf(initialType?.let { EntryType.from(it) } ?: EntryType.from(existing?.type))
@@ -225,7 +233,12 @@ fun AddEditScreen(
     // "Used by application": the pill doubles as a search box for installed apps.
     var usedByQuery by remember(existing?.id) { mutableStateOf("") }
     var usedByOpen by remember(existing?.id) { mutableStateOf(false) }
-    val appChoices = remember { AppCatalog.installedApps(context).map { AppChoice(it.packageName, it.label) } }
+    var appChoices by remember { mutableStateOf<List<AppChoice>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        appChoices = withContext(Dispatchers.IO) {
+            AppCatalog.installedApps(context).map { AppChoice(it.packageName, it.label) }
+        }
+    }
     val usedByChoices = remember(usedByQuery, appChoices) {
         if (usedByQuery.isBlank()) appChoices
         else appChoices.filter {
@@ -281,9 +294,12 @@ fun AddEditScreen(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            CustomLogos.save(context, uri)?.let { saved ->
-                brandId = saved
-                providerMatchedByTitle = false
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) { CustomLogos.save(context, uri) }
+                if (saved != null) {
+                    brandId = saved
+                    providerMatchedByTitle = false
+                }
             }
         }
     }
@@ -318,7 +334,7 @@ fun AddEditScreen(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    if (brandId.isNotBlank()) {
+                    if (brandId.isNotBlank() && !CustomLogos.isCustom(brandId)) {
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -448,12 +464,23 @@ fun AddEditScreen(
                         fontSize = 12.sp,
                         modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
                     )
+                    val catalogBrand = BrandCatalog.by(brandId)
+                    val customLogo = CustomLogos.isCustom(brandId)
+                    val providerName = catalogBrand?.name
+                        ?: brandLabel.ifBlank { if (customLogo) "Custom logo" else "No provider" }
                     SettingsRow(
-                        leading = { BrandTile(brandId, title.ifBlank { "No provider" }, size = 34.dp) },
-                        title = BrandCatalog.by(brandId)?.name ?: "No provider",
-                        supporting = BrandCatalog.by(brandId)?.category?.let { category ->
-                            if (providerMatchedByTitle) "$category · matched from title" else category
-                        } ?: "Provider details hidden for this entry",
+                        leading = { BrandTile(brandId, providerName, size = 34.dp) },
+                        title = providerName,
+                        supporting = when {
+                            customLogo -> if (providerMatchedByTitle) "Custom logo · matched from title"
+                                else "Custom logo · your own image"
+                            catalogBrand?.category != null -> if (providerMatchedByTitle) {
+                                "${catalogBrand.category} · matched from title"
+                            } else {
+                                catalogBrand.category
+                            }
+                            else -> "Provider details hidden for this entry"
+                        },
                         trailing = {
                             Text(
                                 if (pickerOpen) "Close" else "Change",
@@ -495,12 +522,50 @@ fun AddEditScreen(
                                     Text("No provider", color = colors.textSecondary, fontSize = 10.sp)
                                 }
                             }
+                            item {
+                                val customLogo = CustomLogos.isCustom(brandId)
+                                Column(
+                                    modifier = Modifier
+                                        .width(74.dp)
+                                        .clip(rowShape(1f))
+                                        .background(if (customLogo) colors.accentSoft else colors.row)
+                                        .clickable { logoLauncher.launch("image/*") }
+                                        .padding(vertical = 10.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    if (customLogo) {
+                                        BrandTile(brandId, brandLabel.ifBlank { "Custom" }, size = 34.dp)
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(colors.rowInset),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Add,
+                                                contentDescription = null,
+                                                tint = colors.accent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        if (customLogo) "Change logo" else "Own logo",
+                                        color = colors.textSecondary,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
                             items(brands, key = { it.id }) { brand ->
                                 BrandPickerTile(
                                     brand = brand,
                                     selected = brand.id == brandId,
                                     onClick = {
                                         brandId = brand.id
+                                        brandLabel = ""
                                         providerMatchedByTitle = false
                                         if (title.isBlank()) title = brand.name
                                         if (generateUrl.isBlank()) generateUrl = brand.consoleUrl
@@ -511,6 +576,34 @@ fun AddEditScreen(
                                         if (type !in allowed) type = allowed.firstOrNull() ?: EntryType.API
                                         pickerOpen = false
                                     }
+                                )
+                            }
+                        }
+                        if (CustomLogos.isCustom(brandId)) {
+                            Spacer(Modifier.height(10.dp))
+                            ExpressiveTextField(
+                                value = brandLabel,
+                                onValueChange = { brandLabel = it },
+                                label = "Provider name",
+                                placeholder = "e.g. Home Assistant",
+                                minHeight = 48
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                Text(
+                                    text = "Remove logo",
+                                    color = colors.error,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            CustomLogos.delete(context, brandId)
+                                            brandId = ""
+                                            brandLabel = ""
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -549,7 +642,7 @@ fun AddEditScreen(
                 item {
                     Column {
                         Text(
-                            "Token type · ${BrandCatalog.by(brandId)?.name ?: "custom"}",
+                            "Token type · ${BrandCatalog.by(brandId)?.name ?: brandLabel.ifBlank { "custom" }}",
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
@@ -581,7 +674,7 @@ fun AddEditScreen(
                 item {
                     Column {
                         Text(
-                            "Provider fields · ${BrandCatalog.by(brandId)?.name ?: "provider"}",
+                            "Provider fields · ${BrandCatalog.by(brandId)?.name ?: brandLabel.ifBlank { "provider" }}",
                             color = colors.textSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
@@ -980,6 +1073,7 @@ fun AddEditScreen(
                             val entry = (existing ?: VaultEntry()).copy(
                                 title = title.trim(),
                                 brandId = brandId,
+                                brandLabel = brandLabel.trim(),
                                 variant = variant,
                                 type = type.key,
                                 account = account.trim(),
@@ -1040,7 +1134,7 @@ fun AddEditScreen(
         }
     }
 
-    if (showHowTo && brandId.isNotBlank()) {
+    if (showHowTo && brandId.isNotBlank() && !CustomLogos.isCustom(brandId)) {
         ProviderGuideSheet(
             brandId = brandId,
             onDismiss = { showHowTo = false },

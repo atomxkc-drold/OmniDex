@@ -248,7 +248,7 @@ fun EntryDetailScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        listOfNotNull(brand?.name, type.label, entry.variant.takeIf { it.isNotBlank() }, entry.category.takeIf { it.isNotBlank() })
+                        listOfNotNull(brand?.name ?: entry.brandLabel.ifBlank { null }, type.label, entry.variant.takeIf { it.isNotBlank() }, entry.category.takeIf { it.isNotBlank() })
                             .joinToString(" · "),
                         color = colors.textSecondary,
                         fontSize = 13.sp
@@ -671,7 +671,7 @@ fun EntryDetailScreen(
 
             if (extras.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
-                SectionTitle("${brand?.name ?: "Provider"} fields")
+                SectionTitle("${brand?.name ?: entry.brandLabel.ifBlank { "Provider" }} fields")
                 val fields = ServiceProfiles.of(entry.brandId, entry.category).fieldsFor(entry.variant)
                 extras.forEach { (key, value) ->
                     val def = fields.firstOrNull { it.key == key }

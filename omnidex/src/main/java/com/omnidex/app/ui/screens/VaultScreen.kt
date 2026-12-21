@@ -155,56 +155,40 @@ fun VaultScreen(
     val context = LocalContext.current
     var query by remember(initialQuery) { mutableStateOf(initialQuery) }
     var filter by remember { mutableStateOf(FILTER_ALL) }
-    var addOpen by remember { mutableStateOf(false) }
+    // Only the container size lives here; the draggable FAB keeps its own state
+    // inside VaultFab so a drag never recomposes the whole list.
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
-    var fabPos by remember { mutableStateOf<Offset?>(null) }
-    var panelSize by remember { mutableStateOf(IntSize.Zero) }
-    var fabDragged by remember { mutableStateOf(false) }
-    val fabDensity = LocalDensity.current
-    val fabPx = with(fabDensity) { 66.dp.toPx() }
-    val fabMargin = with(fabDensity) { 16.dp.toPx() }
-    fun clampFab(pos: Offset): Offset {
-        val maxX = (containerSize.width - fabPx - fabMargin).coerceAtLeast(fabMargin)
-        val maxY = (containerSize.height - fabPx - fabMargin).coerceAtLeast(fabMargin)
-        return Offset(pos.x.coerceIn(fabMargin, maxX), pos.y.coerceIn(fabMargin, maxY))
-    }
-    LaunchedEffect(containerSize) {
-        if (containerSize.width > 0 && containerSize.height > 0) {
-            val default = Offset(
-                containerSize.width - fabPx - fabMargin,
-                containerSize.height - with(fabDensity) { 178.dp.toPx() } - fabPx
-            )
-            fabPos = fabPos?.let { clampFab(it) } ?: default
-        }
-    }
     
     LaunchedEffect(entries.size, filter) {
         onRefreshProjection()
     }
 
-    val filtered = entries
-        .filter {
-            when (filter) {
-                FILTER_ALL -> true
-                FILTER_CONTEXT -> it.isContext
-                FILTER_SESSION -> false
-                FILTER_FAVORITES -> it.favorite
-                FILTER_VERIFIED -> it.verification == VerificationStatus.VERIFIED
-                FILTER_REVIEW -> it.verification == VerificationStatus.FAILED ||
-                    it.verification == VerificationStatus.PARTIAL
-                else -> it.type == EntryType.from(filter).key
+    val filtered = remember(entries, filter, query) {
+        entries
+            .filter {
+                when (filter) {
+                    FILTER_ALL -> true
+                    FILTER_CONTEXT -> it.isContext
+                    FILTER_SESSION -> false
+                    FILTER_FAVORITES -> it.favorite
+                    FILTER_VERIFIED -> it.verification == VerificationStatus.VERIFIED
+                    FILTER_REVIEW -> it.verification == VerificationStatus.FAILED ||
+                        it.verification == VerificationStatus.PARTIAL
+                    else -> it.type == EntryType.from(filter).key
+                }
             }
-        }
-        .filter {
-            it.matches(query) ||
-                (query.isNotBlank() && BrandCatalog.by(it.brandId)?.name?.contains(query, ignoreCase = true) == true)
-        }
-        .sortedWith(
-            compareByDescending<VaultEntry> { it.favorite }.thenByDescending { it.updatedAt }
-        )
+            .filter {
+                it.matches(query) ||
+                    (query.isNotBlank() && BrandCatalog.by(it.brandId)?.name?.contains(query, ignoreCase = true) == true)
+            }
+            .sortedWith(
+                compareByDescending<VaultEntry> { it.favorite }.thenByDescending { it.updatedAt }
+            )
+    }
 
     val total = entries.size
-    val verified = entries.count { it.verification == VerificationStatus.VERIFIED }
+    val verified = remember(entries) { entries.count { it.verification == VerificationStatus.VERIFIED } }
+    val categoryCount = remember(entries) { entries.map { it.category }.distinct().size }
     val settings = OmniDexTheme.settings
     val colors = OmniDexTheme.colors
     val widthModifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
@@ -212,7 +196,7 @@ fun VaultScreen(
         total == 0 -> "Nothing saved yet"
         total == 1 -> "1 item · encrypted locally"
         verified > 0 -> "$total items · $verified verified"
-        else -> "$total items · ${entries.map { it.category }.distinct().size} categories"
+        else -> "$total items · $categoryCount categories"
     }
 
     AppBackground(
@@ -387,92 +371,12 @@ fun VaultScreen(
                 )
             }
         }
-        val rotation by animateFloatAsState(if (addOpen) 45f else 0f, tween(200), label = "fab-rotate")
-        val pos = fabPos
-        if (pos != null) {
-            val panelW = if (panelSize.width > 0) panelSize.width.toFloat() else with(fabDensity) { 190.dp.toPx() }
-            val panelH = if (panelSize.height > 0) panelSize.height.toFloat() else with(fabDensity) { 300.dp.toPx() }
-            val openDown = pos.y < containerSize.height / 2f - fabPx
-            val panelX = (pos.x + fabPx - panelW)
-                .coerceIn(fabMargin, (containerSize.width - panelW - fabMargin).coerceAtLeast(fabMargin))
-            val panelY = if (openDown) {
-                (pos.y + fabPx + fabMargin)
-                    .coerceAtMost((containerSize.height - panelH - fabMargin).coerceAtLeast(fabMargin))
-            } else {
-                (pos.y - panelH - fabMargin)
-                    .coerceAtLeast(fabMargin)
-            }
-            if (addOpen) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null
-                        ) { addOpen = false }
-                )
-                Box(
-                    Modifier
-                        .offset { IntOffset(panelX.roundToInt(), panelY.roundToInt()) }
-                        .onSizeChanged { panelSize = it }
-                ) {
-                    GlassSurface(
-                        cornerRadius = 24.dp,
-                        transparency = settings.navTransparency
-                    ) {
-                        Column(Modifier.padding(6.dp)) {
-                            FabAction("New API key", Icons.Rounded.Code) { addOpen = false; onAddType(EntryType.API) }
-                            FabAction("New token", Icons.Rounded.Key) { addOpen = false; onAddType(EntryType.TOKEN) }
-                            FabAction("New secret", Icons.Rounded.Lock) { addOpen = false; onAddType(EntryType.SECRET) }
-                            FabAction("New note", Icons.Rounded.Description) { addOpen = false; onAddType(EntryType.NOTE) }
-                            FabAction("New link", Icons.Rounded.Link) { addOpen = false; onAddType(EntryType.LINK) }
-                            FabAction("New AI context", Icons.Rounded.AutoAwesome) { addOpen = false; onAddType(EntryType.CONTEXT) }
-                            FabAction("Search providers", Icons.Rounded.Search) { addOpen = false; onSearchProviders() }
-                        }
-                    }
-                }
-            }
-            Box(
-                Modifier
-                    .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
-                    .size(66.dp)
-            ) {
-                GlassSurface(
-                    modifier = Modifier.fillMaxSize(),
-                    cornerRadius = 33.dp,
-                    transparency = settings.navTransparency
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .pointerInput(Unit) {
-                                detectDragGestures(
-                                    onDragStart = { fabDragged = false },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        fabDragged = true
-                                        fabPos?.let { current -> fabPos = clampFab(current + amount) }
-                                    },
-                                    onDragEnd = { fabDragged = false },
-                                    onDragCancel = { fabDragged = false }
-                                )
-                            }
-                            .tactileClickable(pressedScale = 0.92f) {
-                                if (!fabDragged) addOpen = !addOpen
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.Add,
-                            contentDescription = if (addOpen) "Close add menu" else "Add entry (drag to move)",
-                            tint = colors.accent,
-                            modifier = Modifier.size(30.dp).rotate(rotation)
-                        )
-                    }
-                }
-            }
-        }
+        VaultFab(
+            containerSize = containerSize,
+            transparency = settings.navTransparency,
+            onAddType = onAddType,
+            onSearchProviders = onSearchProviders
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -487,6 +391,129 @@ fun VaultScreen(
             onDismiss = { onShowSessionSheet(false) },
             onStartSession = onStartSession
         )
+    }
+}
+
+/**
+ * Draggable add button. All of its position/panel state is local, so dragging it
+ * only invalidates this composable instead of the whole vault list.
+ */
+@Composable
+private fun BoxScope.VaultFab(
+    containerSize: IntSize,
+    transparency: Float,
+    onAddType: (EntryType) -> Unit,
+    onSearchProviders: () -> Unit
+) {
+    val colors = OmniDexTheme.colors
+    val density = LocalDensity.current
+    val fabPx = with(density) { 66.dp.toPx() }
+    val fabMargin = with(density) { 16.dp.toPx() }
+    var addOpen by remember { mutableStateOf(false) }
+    var fabPos by remember { mutableStateOf<Offset?>(null) }
+    var panelSize by remember { mutableStateOf(IntSize.Zero) }
+    var fabDragged by remember { mutableStateOf(false) }
+    val fabDensity = density
+
+    fun clampFab(pos: Offset): Offset {
+        val maxX = (containerSize.width - fabPx - fabMargin).coerceAtLeast(fabMargin)
+        val maxY = (containerSize.height - fabPx - fabMargin).coerceAtLeast(fabMargin)
+        return Offset(pos.x.coerceIn(fabMargin, maxX), pos.y.coerceIn(fabMargin, maxY))
+    }
+
+    LaunchedEffect(containerSize) {
+        if (containerSize.width > 0 && containerSize.height > 0) {
+            val default = Offset(
+                containerSize.width - fabPx - fabMargin,
+                containerSize.height - with(fabDensity) { 178.dp.toPx() } - fabPx
+            )
+            fabPos = fabPos?.let { clampFab(it) } ?: default
+        }
+    }
+
+    val rotation by animateFloatAsState(if (addOpen) 45f else 0f, tween(200), label = "fab-rotate")
+    val pos = fabPos ?: return
+    val panelW = if (panelSize.width > 0) panelSize.width.toFloat() else with(fabDensity) { 190.dp.toPx() }
+    val panelH = if (panelSize.height > 0) panelSize.height.toFloat() else with(fabDensity) { 300.dp.toPx() }
+    val openDown = pos.y < containerSize.height / 2f - fabPx
+    val panelX = (pos.x + fabPx - panelW)
+        .coerceIn(fabMargin, (containerSize.width - panelW - fabMargin).coerceAtLeast(fabMargin))
+    val panelY = if (openDown) {
+        (pos.y + fabPx + fabMargin)
+            .coerceAtMost((containerSize.height - panelH - fabMargin).coerceAtLeast(fabMargin))
+    } else {
+        (pos.y - panelH - fabMargin)
+            .coerceAtLeast(fabMargin)
+    }
+    if (addOpen) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null
+                ) { addOpen = false }
+        )
+        Box(
+            Modifier
+                .offset { IntOffset(panelX.roundToInt(), panelY.roundToInt()) }
+                .onSizeChanged { panelSize = it }
+        ) {
+            GlassSurface(
+                cornerRadius = 24.dp,
+                transparency = transparency
+            ) {
+                Column(Modifier.padding(6.dp)) {
+                    FabAction("New API key", Icons.Rounded.Code) { addOpen = false; onAddType(EntryType.API) }
+                    FabAction("New token", Icons.Rounded.Key) { addOpen = false; onAddType(EntryType.TOKEN) }
+                    FabAction("New secret", Icons.Rounded.Lock) { addOpen = false; onAddType(EntryType.SECRET) }
+                    FabAction("New note", Icons.Rounded.Description) { addOpen = false; onAddType(EntryType.NOTE) }
+                    FabAction("New link", Icons.Rounded.Link) { addOpen = false; onAddType(EntryType.LINK) }
+                    FabAction("New AI context", Icons.Rounded.AutoAwesome) { addOpen = false; onAddType(EntryType.CONTEXT) }
+                    FabAction("Search providers", Icons.Rounded.Search) { addOpen = false; onSearchProviders() }
+                }
+            }
+        }
+    }
+    Box(
+        Modifier
+            .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
+            .size(66.dp)
+    ) {
+        GlassSurface(
+            modifier = Modifier.fillMaxSize(),
+            cornerRadius = 33.dp,
+            transparency = transparency
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { fabDragged = false },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                fabDragged = true
+                                fabPos?.let { current -> fabPos = clampFab(current + amount) }
+                            },
+                            onDragEnd = { fabDragged = false },
+                            onDragCancel = { fabDragged = false }
+                        )
+                    }
+                    .tactileClickable(pressedScale = 0.92f) {
+                        if (!fabDragged) addOpen = !addOpen
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = if (addOpen) "Close add menu" else "Add entry (drag to move)",
+                    tint = colors.accent,
+                    modifier = Modifier.size(30.dp).rotate(rotation)
+                )
+            }
+        }
     }
 }
 

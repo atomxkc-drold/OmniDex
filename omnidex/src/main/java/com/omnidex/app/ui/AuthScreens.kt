@@ -109,7 +109,8 @@ private fun AuthShell(
 @Composable
 fun SetupScreen(
     onCreate: (String) -> Unit,
-    error: String?
+    error: String?,
+    busy: Boolean = false
 ) {
     val colors = OmniDexTheme.colors
     var password by remember { mutableStateOf("") }
@@ -175,7 +176,8 @@ fun SetupScreen(
         }
         Spacer(Modifier.height(14.dp))
         PrimaryButton(
-            label = "Create vault",
+            label = if (busy) "Creating vault…" else "Create vault",
+            enabled = !busy,
             onClick = {
                 val problem = when {
                     password.length < 8 -> "Use at least 8 characters"
@@ -211,7 +213,8 @@ fun UnlockScreen(
     biometricAvailable: Boolean,
     biometricNotice: String? = null,
     onSubmitPassword: (String) -> Unit,
-    onBiometric: () -> Unit
+    onBiometric: () -> Unit,
+    busy: Boolean = false
 ) {
     val colors = OmniDexTheme.colors
     var password by remember { mutableStateOf("") }
@@ -233,7 +236,11 @@ fun UnlockScreen(
             ErrorLine(error)
         }
         Spacer(Modifier.height(14.dp))
-        PrimaryButton(label = "Unlock", onClick = { onSubmitPassword(password) })
+        PrimaryButton(
+            label = if (busy) "Unlocking…" else "Unlock",
+            enabled = !busy,
+            onClick = { onSubmitPassword(password) }
+        )
         if (biometricAvailable) {
             Spacer(Modifier.height(12.dp))
             SecondaryButton(

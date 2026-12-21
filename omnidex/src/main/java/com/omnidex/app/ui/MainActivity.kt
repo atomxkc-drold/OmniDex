@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.omnidex.app.crypto.ExportManager
@@ -92,6 +94,7 @@ import com.omnidex.app.ui.screens.ImportScreen
 import com.omnidex.app.ui.screens.MeshScreen
 import com.omnidex.app.ui.screens.SettingsScreen
 import com.omnidex.app.ui.screens.VaultScreen
+import kotlinx.coroutines.launch
 import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.viewmodels.VaultViewModel
 
@@ -138,9 +141,11 @@ class MainActivity : FragmentActivity() {
         val next = BiometricGate(
             activity = this,
             onUnlocked = { key ->
-                viewModel.unlockWithBiometricKey(key)
-                if (biometricTesting) toast("Biometric unlock works")
-                biometricTesting = false
+                lifecycleScope.launch {
+                    viewModel.unlockWithBiometricKey(key)
+                    if (biometricTesting) toast("Biometric unlock works")
+                    biometricTesting = false
+                }
             },
             onError = { message ->
                 biometricPrompted = false
@@ -280,6 +285,8 @@ class MainActivity : FragmentActivity() {
         var showExitConfirm by remember { mutableStateOf(false) }
         var setupError by remember { mutableStateOf<String?>(null) }
         var unlockError by remember { mutableStateOf<String?>(null) }
+        var authBusy by remember { mutableStateOf(false) }
+        val authScope = rememberCoroutineScope()
 
         val entries by viewModel.entries.collectAsStateWithLifecycle()
         val activeSessions by viewModel.activeSessions.collectAsStateWithLifecycle()
@@ -352,8 +359,17 @@ class MainActivity : FragmentActivity() {
 
         when (lockState) {
             VaultViewModel.LockState.SETUP -> SetupScreen(
-                onCreate = { password -> setupError = viewModel.setupVault(password) },
-                error = setupError
+                onCreate = { password ->
+                    if (!authBusy) {
+                        authBusy = true
+                        authScope.launch {
+                            setupError = viewModel.setupVault(password)
+                            authBusy = false
+                        }
+                    }
+                },
+                error = setupError,
+                busy = authBusy
             )
 
             VaultViewModel.LockState.LOCKED -> {
@@ -372,9 +388,16 @@ class MainActivity : FragmentActivity() {
                         "Unlock with your master password once to enable biometrics."
                     } else null,
                     onSubmitPassword = { password ->
-                        unlockError = viewModel.unlockWithPassword(password)
+                        if (!authBusy) {
+                            authBusy = true
+                            authScope.launch {
+                                unlockError = viewModel.unlockWithPassword(password)
+                                authBusy = false
+                            }
+                        }
                     },
-                    onBiometric = onRequestBiometric
+                    onBiometric = onRequestBiometric,
+                    busy = authBusy
                 )
             }
 
@@ -723,8 +746,10 @@ class MainActivity : FragmentActivity() {
                         onEntryClick = { entry -> navigate(Screen.Detail(entry.id)) },
                         settings = settings,
                         onScanNow = {
-                            val count = viewModel.refreshLint()
-                            toast("$count credentials scanned")
+                            authScope.launch {
+                                val count = viewModel.refreshLint()
+                                toast("$count credentials scanned")
+                            }
                         },
                         onDismiss = { entryId, ruleId ->
                             viewModel.updateSettings {

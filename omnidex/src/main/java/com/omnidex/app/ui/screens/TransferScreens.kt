@@ -43,6 +43,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.omnidex.app.crypto.ExportManager
 import com.omnidex.app.ui.components.AppBackground
 import com.omnidex.app.ui.components.ErrorLine
@@ -61,6 +65,8 @@ fun ExportScreen(
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     var passphrase by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -111,15 +117,22 @@ fun ExportScreen(
             ErrorLine(error)
             Spacer(Modifier.height(12.dp))
             PrimaryButton(
-                label = "Encrypt and prepare",
+                label = if (busy) "Encrypting…" else "Encrypt and prepare",
+                enabled = !busy,
                 onClick = {
-                    val export = vaultJson()
-                    if (export.skipped > 0) {
-                        notice = "${export.skipped} entries were skipped by an access policy"
+                    if (busy) return@PrimaryButton
+                    busy = true
+                    scope.launch {
+                        val export = withContext(Dispatchers.Default) { vaultJson() }
+                        if (export.skipped > 0) {
+                            notice = "${export.skipped} entries were skipped by an access policy"
+                        }
+                        withContext(Dispatchers.Default) {
+                            runCatching { ExportManager.export(export.json, passphrase) }
+                        }.onSuccess { result = it }
+                            .onFailure { error = it.message }
+                        busy = false
                     }
-                    error = runCatching { ExportManager.export(export.json, passphrase) }
-                        .onSuccess { result = it }
-                        .exceptionOrNull()?.message
                 }
             )
             result?.let { envelope ->
@@ -210,6 +223,8 @@ fun ImportScreen(
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
     var payload by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
@@ -290,13 +305,19 @@ fun ImportScreen(
             }
             Spacer(Modifier.height(12.dp))
             PrimaryButton(
-                label = "Decrypt and import",
+                label = if (busy) "Importing…" else "Decrypt and import",
+                enabled = !busy,
                 onClick = {
-                    val problem = onImport(payload, passphrase)
-                    if (problem == null) {
-                        message = "Vault imported"
-                    } else {
-                        error = problem
+                    if (busy) return@PrimaryButton
+                    busy = true
+                    scope.launch {
+                        val problem = withContext(Dispatchers.Default) { onImport(payload, passphrase) }
+                        if (problem == null) {
+                            message = "Vault imported"
+                        } else {
+                            error = problem
+                        }
+                        busy = false
                     }
                 }
             )

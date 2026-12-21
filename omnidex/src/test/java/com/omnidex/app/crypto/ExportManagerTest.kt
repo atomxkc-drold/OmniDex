@@ -69,6 +69,12 @@ class ExportManagerTest {
     }
 
     @Test
+    fun malformedEnvelopeSizesReturnNull() {
+        val bad = """{"v":2,"salt":"AAAA","iv":"AAAA","data":"AAAA","iterations":210000}"""
+        assertNull(ExportManager.import(bad, "backup-passphrase"))
+    }
+
+    @Test
     fun wrongPassphraseReturnsNull() {
         val envelope = ExportManager.export(vaultJson, "correct-passphrase")
         assertNull(ExportManager.import(envelope, "wrong-passphrase"))

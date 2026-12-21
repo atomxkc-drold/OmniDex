@@ -62,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
@@ -75,6 +76,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.omnidex.app.R
 import com.omnidex.app.data.AppSettings
 import com.omnidex.app.data.WallpaperStore
@@ -736,13 +740,9 @@ fun SettingsScreen(
                         )
                     }
 
+                    Spacer(Modifier.height(10.dp))
+                    SettingsFooter()
                     Spacer(Modifier.height(18.dp))
-                    Text(
-                        "OmniDex ${com.omnidex.app.BuildConfig.VERSION_NAME} · local vault · AES-256-GCM + PBKDF2",
-                        color = colors.textSecondary.copy(alpha = 0.7f),
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
-                    )
                 }
             }
 
@@ -863,14 +863,17 @@ private fun WallpaperCard(
 ) {
     val colors = OmniDexTheme.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val dark = colors.canvas.luminance() < 0.5f
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val revision = WallpaperStore.save(context, uri)
-            if (revision != null) {
-                onUpdate { it.copy(wallpaper = "custom", wallpaperRevision = revision) }
+            scope.launch {
+                val revision = withContext(Dispatchers.IO) { WallpaperStore.save(context, uri) }
+                if (revision != null) {
+                    onUpdate { it.copy(wallpaper = "custom", wallpaperRevision = revision) }
+                }
             }
         }
     }

@@ -9,6 +9,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlinx.coroutines.launch
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 
@@ -33,6 +34,7 @@ object AuditLogger {
     const val EVENT_RESET = "reset"
 
     private const val FILE_NAME = "audit.log"
+    private const val CLEAR_MARKER = "\u0000clear"
     private const val MAX_ENTRIES = 500
     private const val MAX_FILE_BYTES = 512L * 1024L
     private const val V2_PREFIX = "v2:"
@@ -40,6 +42,33 @@ object AuditLogger {
     private const val GCM_IV_LENGTH = 12
 
     private val buffer = ConcurrentLinkedQueue<String>()
+
+    /**
+     * Sealing a line opens a Keystore cipher and appends to disk, so it runs on
+     * the IO dispatcher in append order instead of inside the UI action.
+     */
+    private val writeScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO
+    )
+    private val writes = kotlinx.coroutines.channels.Channel<String>(
+        kotlinx.coroutines.channels.Channel.UNLIMITED
+    )
+    @Volatile
+    private var appContext: Context? = null
+
+    init {
+        writeScope.launch {
+            for (line in writes) {
+                val ctx = appContext ?: continue
+                if (line == CLEAR_MARKER) {
+                    runCatching { File(ctx.filesDir, FILE_NAME).delete() }
+                } else {
+                    appendToFile(ctx, line)
+                }
+            }
+        }
+    }
+
     @Volatile
     private var decryptedCache: List<String>? = null
     private val legacyKey: ByteArray? by lazy {
@@ -50,13 +79,15 @@ object AuditLogger {
 
     @Synchronized
     fun log(context: Context, event: String, detail: String = "") {
-        decryptedCache = null
+        appContext = context.applicationContext
         val ts = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
             .format(Date())
         val line = "$ts | $event | $detail"
+        // Keep the decrypted view warm instead of paying a full re-decrypt next time.
+        decryptedCache = decryptedCache?.let { (it + line).takeLast(MAX_ENTRIES) }
         buffer.add(line)
         while (buffer.size > MAX_ENTRIES) buffer.poll()
-        appendToFile(context, line)
+        writes.trySend(line)
     }
 
     @Synchronized
@@ -80,8 +111,10 @@ object AuditLogger {
 
     @Synchronized
     fun clear(context: Context) {
-        decryptedCache = null
+        appContext = context.applicationContext
+        decryptedCache = emptyList()
         buffer.clear()
+        writes.trySend(CLEAR_MARKER)
         runCatching { File(context.filesDir, FILE_NAME).delete() }
     }
 
@@ -93,8 +126,10 @@ object AuditLogger {
             decryptedCache = emptyList()
             return emptyList()
         }
+        // One Keystore lookup for the whole file instead of one per line.
+        val key = runCatching { KeyStoreManager.getOrCreateMasterKey() }.getOrNull()
         val result = file.readLines().mapNotNull { line ->
-            if (line.startsWith(V2_PREFIX)) unseal(line.removePrefix(V2_PREFIX))
+            if (line.startsWith(V2_PREFIX)) unseal(line.removePrefix(V2_PREFIX), key)
             else legacyDecrypt(line)
         }
         decryptedCache = result
@@ -108,14 +143,14 @@ object AuditLogger {
         V2_PREFIX + Base64.encodeToString(cipher.iv + ciphertext, Base64.NO_WRAP)
     }.getOrNull()
 
-    private fun unseal(blobB64: String): String? = runCatching {
+    private fun unseal(blobB64: String, key: javax.crypto.SecretKey? = null): String? = runCatching {
         val blob = Base64.decode(blobB64, Base64.NO_WRAP)
         val iv = blob.copyOfRange(0, GCM_IV_LENGTH)
         val ciphertext = blob.copyOfRange(GCM_IV_LENGTH, blob.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
             Cipher.DECRYPT_MODE,
-            KeyStoreManager.getOrCreateMasterKey(),
+            key ?: KeyStoreManager.getOrCreateMasterKey(),
             GCMParameterSpec(GCM_TAG_LENGTH, iv)
         )
         String(cipher.doFinal(ciphertext), Charsets.UTF_8)

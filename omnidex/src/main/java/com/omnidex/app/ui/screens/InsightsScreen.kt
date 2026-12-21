@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +54,20 @@ import com.omnidex.app.ui.theme.OmniDexTheme
 import com.omnidex.app.ui.theme.VerifiedGreen
 import com.omnidex.app.ui.theme.rowShape
 
+/** Pre-computed dashboard figures so recomposition does no vault-wide work. */
+private data class InsightsStats(
+    val verified: Int,
+    val failed: Int,
+    val overridden: Int,
+    val expiring: Int,
+    val canaries: Int,
+    val noSecret: Int,
+    val linked: Int,
+    val byCategory: List<Pair<String, List<VaultEntry>>>,
+    val byProvider: List<Pair<String, List<VaultEntry>>>,
+    val recent: List<VaultEntry>
+)
+
 /** Dashboard tab: vault health, verification, categories and recent activity. */
 @Composable
 fun InsightsScreen(
@@ -65,24 +80,39 @@ fun InsightsScreen(
 ) {
     val colors = OmniDexTheme.colors
     val total = entries.size
-    val verified = entries.count { it.verification == VerificationStatus.VERIFIED }
-    val failed = entries.count { it.verification == VerificationStatus.FAILED }
-    val overridden = entries.count {
-        it.verification == VerificationStatus.OVERRIDDEN || it.verification == VerificationStatus.PARTIAL
+    // One pass per vault change instead of seven aggregations per recomposition.
+    val stats = remember(entries) {
+        InsightsStats(
+            verified = entries.count { it.verification == VerificationStatus.VERIFIED },
+            failed = entries.count { it.verification == VerificationStatus.FAILED },
+            overridden = entries.count {
+                it.verification == VerificationStatus.OVERRIDDEN || it.verification == VerificationStatus.PARTIAL
+            },
+            expiring = entries.count { it.isExpired() || it.expiresSoon() },
+            canaries = entries.count { it.isCanary },
+            noSecret = entries.count { it.secretOptional },
+            linked = entries.count { it.usedByApps.isNotEmpty() },
+            byCategory = entries.groupBy { it.category.ifBlank { "Other" } }
+                .toList()
+                .sortedByDescending { it.second.size }
+                .take(6),
+            byProvider = entries.groupBy { it.brandId }
+                .toList()
+                .sortedByDescending { it.second.size }
+                .take(5),
+            recent = entries.sortedByDescending { it.updatedAt }.take(4)
+        )
     }
-    val expiring = entries.count { it.isExpired() || it.expiresSoon() }
-    val canaries = entries.count { it.isCanary }
-    val noSecret = entries.count { it.secretOptional }
+    val verified = stats.verified
+    val failed = stats.failed
+    val overridden = stats.overridden
+    val expiring = stats.expiring
+    val canaries = stats.canaries
+    val noSecret = stats.noSecret
+    val byCategory = stats.byCategory
+    val byProvider = stats.byProvider
+    val recent = stats.recent
     val score = if (total == 0) 100 else ((verified.toFloat() / total) * 100).toInt()
-    val byCategory = entries.groupBy { it.category.ifBlank { "Other" } }
-        .toList()
-        .sortedByDescending { it.second.size }
-        .take(6)
-    val byProvider = entries.groupBy { it.brandId }
-        .toList()
-        .sortedByDescending { it.second.size }
-        .take(5)
-    val recent = entries.sortedByDescending { it.updatedAt }.take(4)
 
     AppBackground(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -185,7 +215,7 @@ fun InsightsScreen(
                             QuickCard(
                                 modifier = Modifier.weight(1f),
                                 title = "Mesh",
-                                value = "${entries.count { it.usedByApps.isNotEmpty() }}",
+                                value = "${stats.linked}",
                                 supporting = "linked credentials",
                                 icon = Icons.Rounded.Security,
                                 onClick = onOpenMesh
@@ -255,7 +285,7 @@ fun InsightsScreen(
                             },
                             title = entry.title.ifBlank { "Untitled" },
                             supporting = listOfNotNull(
-                                BrandCatalog.by(entry.brandId)?.name,
+                                BrandCatalog.by(entry.brandId)?.name ?: entry.brandLabel.ifBlank { null },
                                 entry.category.takeIf { it.isNotBlank() }
                             ).joinToString(" · "),
                             trailing = {

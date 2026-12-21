@@ -44,17 +44,21 @@ object ExportManager {
         val salt = SecureRandom().generateSeed(SALT_BYTES)
         val iv = SecureRandom().generateSeed(IV_BYTES)
         val key = deriveKey(passphrase, salt)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
-        val ciphertext = cipher.doFinal(vaultJson.toByteArray(Charsets.UTF_8))
-        return json.encodeToString(
-            Envelope(
-                salt = Base64.getEncoder().encodeToString(salt),
-                iv = Base64.getEncoder().encodeToString(iv),
-                data = Base64.getEncoder().encodeToString(ciphertext),
-                iterations = ITERATIONS
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
+            val ciphertext = cipher.doFinal(vaultJson.toByteArray(Charsets.UTF_8))
+            return json.encodeToString(
+                Envelope(
+                    salt = Base64.getEncoder().encodeToString(salt),
+                    iv = Base64.getEncoder().encodeToString(iv),
+                    data = Base64.getEncoder().encodeToString(ciphertext),
+                    iterations = ITERATIONS
+                )
             )
-        )
+        } finally {
+            key.fill(0)
+        }
     }
 
     /** Returns the vault JSON, or null when the passphrase is wrong / file is corrupt. */
@@ -63,10 +67,15 @@ object ExportManager {
         val salt = Base64.getDecoder().decode(envelope.salt)
         val iv = Base64.getDecoder().decode(envelope.iv)
         val data = Base64.getDecoder().decode(envelope.data)
+        if (salt.size != SALT_BYTES || iv.size != IV_BYTES || data.isEmpty()) return null
         val key = deriveKey(passphrase, salt, envelope.iterations.coerceIn(50_000, 600_000))
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
-        String(cipher.doFinal(data), Charsets.UTF_8)
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
+            String(cipher.doFinal(data), Charsets.UTF_8)
+        } finally {
+            key.fill(0)
+        }
     }.getOrNull()
 
     private fun deriveKey(
