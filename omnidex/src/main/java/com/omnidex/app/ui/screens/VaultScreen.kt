@@ -92,6 +92,7 @@ import com.omnidex.app.domain.AppCatalog
 import com.omnidex.app.domain.EntryType
 import com.omnidex.app.domain.Severity
 import com.omnidex.app.domain.VaultEntry
+import com.omnidex.app.domain.VaultSort
 import com.omnidex.app.domain.VerificationStatus
 import com.omnidex.app.ui.brand.BrandCatalog
 import com.omnidex.app.ui.components.AppBackground
@@ -121,6 +122,7 @@ private const val FILTER_ALL = "All"
 private const val FILTER_CONTEXT = "Context"
 private const val FILTER_SESSION = "Session"
 private const val FILTER_FAVORITES = "Favourites"
+private const val FILTER_RECENT = "Recent"
 private const val FILTER_VERIFIED = "Verified"
 private const val FILTER_REVIEW = "Needs review"
 
@@ -171,6 +173,7 @@ fun VaultScreen(
                     FILTER_CONTEXT -> it.isContext
                     FILTER_SESSION -> false
                     FILTER_FAVORITES -> it.favorite
+                    FILTER_RECENT -> true
                     FILTER_VERIFIED -> it.verification == VerificationStatus.VERIFIED
                     FILTER_REVIEW -> it.verification == VerificationStatus.FAILED ||
                         it.verification == VerificationStatus.PARTIAL
@@ -181,9 +184,9 @@ fun VaultScreen(
                 it.matches(query) ||
                     (query.isNotBlank() && BrandCatalog.by(it.brandId)?.name?.contains(query, ignoreCase = true) == true)
             }
-            .sortedWith(
-                compareByDescending<VaultEntry> { it.favorite }.thenByDescending { it.updatedAt }
-            )
+            .let { visible ->
+                if (filter == FILTER_RECENT) VaultSort.recent(visible) else VaultSort.pinned(visible)
+            }
     }
 
     val total = entries.size
@@ -238,8 +241,8 @@ fun VaultScreen(
                     Spacer(Modifier.height(12.dp))
                     ChipRow(
                         options = listOf(
-                            FILTER_ALL, FILTER_CONTEXT, FILTER_SESSION, FILTER_FAVORITES,
-                            FILTER_VERIFIED, FILTER_REVIEW
+                            FILTER_ALL, FILTER_RECENT, FILTER_CONTEXT, FILTER_SESSION,
+                            FILTER_FAVORITES, FILTER_VERIFIED, FILTER_REVIEW
                         ) + EntryType.editorOrder.filterNot { it.isContext }.map { it.label },
                         selected = filter,
                         label = { it },
@@ -312,6 +315,7 @@ fun VaultScreen(
                         text = when {
                             query.isNotBlank() -> "Try a shorter word or clear the search."
                             filter == FILTER_FAVORITES -> "Star an entry to pin it in this filter."
+                            filter == FILTER_RECENT -> "Copy an entry and it appears here, most recently used first."
                             filter == FILTER_VERIFIED -> "Run Verify before saving an entry and it appears here."
                             filter == FILTER_REVIEW -> "No entries are waiting on a failed or partial check."
                             filter != FILTER_ALL -> "No entries match this filter yet."

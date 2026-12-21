@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.25.0 — Recent filter and direction-aware tabs
+
+### Added
+- **Recent** vault filter: shows entries ordered by last copied, falling back to
+  last updated, so frequently used credentials rise to the top.
+- Pure `VaultSort` helper with unit tests for Recent and pinned ordering.
+
+### Changed
+- Tapping a bottom-navigation tab now slides in the correct direction based on
+  tab order, matching swipe navigation instead of always pushing right.
+
+### Version
+- `versionCode 26`, `versionName 1.25.0`.
+
 ## 1.24.0 — Key-buffer cleanup and envelope validation
 
 ### Security

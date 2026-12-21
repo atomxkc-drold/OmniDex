@@ -413,13 +413,17 @@ class MainActivity : FragmentActivity() {
                             else -> "vault"
                         },
                         onSelect = { item ->
-                            resetTo(when (item.key) {
+                            val target = when (item.key) {
                                 "vault" -> Screen.Vault
                                 "categories" -> Screen.Categories
                                 "insights" -> Screen.Insights
                                 "activity" -> Screen.Activity
                                 else -> Screen.Settings
-                            })
+                            }
+                            val order = listOf(Screen.Vault, Screen.Categories, Screen.Insights, Screen.Activity)
+                            val from = order.indexOfFirst { it == screen }
+                            val to = order.indexOfFirst { it == target }
+                            resetTo(target, animateBack = from >= 0 && to >= 0 && to < from)
                         }
                     )
                 }
