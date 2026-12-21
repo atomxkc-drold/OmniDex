@@ -136,6 +136,7 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.robolectric)
     add("robolectricRuntime", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i6")
+    add("robolectricRuntime", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i6")
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.junit)
 }
