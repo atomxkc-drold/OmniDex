@@ -43,6 +43,15 @@ android {
             isIncludeAndroidResources = true
             all { test ->
                 test.systemProperty("robolectric.graphicsMode", "NATIVE")
+                // Resolve Robolectric's Android runtime through Gradle instead of letting
+                // the test JVM download it from Maven on first run, which fails CI on a
+                // flaky connection.
+                test.dependsOn("stageRobolectricRuntime")
+                test.systemProperty("robolectric.offline", "true")
+                test.systemProperty(
+                    "robolectric.dependency.dir",
+                    layout.buildDirectory.dir("robolectric-deps").get().asFile.absolutePath
+                )
                 // Robolectric's Android runtime depends on Conscrypt native
                 // libraries that are not published for ARM hosts. GitHub
                 // Actions is x86_64, so the launch test still runs in CI.
@@ -85,6 +94,13 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     }
 }
 
+val robolectricRuntime by configurations.creating
+
+val stageRobolectricRuntime by tasks.registering(Copy::class) {
+    from(robolectricRuntime)
+    into(layout.buildDirectory.dir("robolectric-deps"))
+}
+
 dependencies {
     // Core
     implementation(libs.android.core.ktx)
@@ -119,6 +135,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.robolectric)
+    add("robolectricRuntime", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i6")
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.junit)
 }

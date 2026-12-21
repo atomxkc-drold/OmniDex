@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">{OmniDEX}</string>
-    <string name="biometric_title">Unlock OmniDEX</string>
+    <string name="app_name">OmniDex</string>
+    <string name="biometric_title">Unlock OmniDex</string>
     <string name="biometric_subtitle">Authenticate to open your vault</string>
     <string name="biometric_not_available">No biometric or device credential is set up</string>
     <string name="biometric_use_password">Use password</string>
