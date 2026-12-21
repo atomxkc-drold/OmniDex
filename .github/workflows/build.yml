@@ -39,10 +39,6 @@ jobs:
       - name: Unit tests
         run: ./gradlew :omnidex:testDebugUnitTest --stacktrace
 
-      - name: List staged Robolectric runtimes
-        if: always()
-        run: ls -la omnidex/build/robolectric-deps || true
-
       - name: Assemble debug APK
         run: ./gradlew :omnidex:assembleDebug --stacktrace
 

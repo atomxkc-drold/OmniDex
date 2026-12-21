@@ -48,8 +48,6 @@ android {
                 // flaky connection.
                 test.dependsOn("stageRobolectricRuntime")
                 test.systemProperty("robolectric.offline", "true")
-                test.systemProperty("robolectric.logging", "stdout")
-                test.testLogging { showStandardStreams = true }
                 test.systemProperty(
                     "robolectric.dependency.dir",
                     layout.buildDirectory.dir("robolectric-deps").get().asFile.absolutePath
