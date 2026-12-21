@@ -96,10 +96,14 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     }
 }
 
-val robolectricRuntime by configurations.creating
+val robolectricSdk33 by configurations.creating
+val robolectricSdk34 by configurations.creating
 
 val stageRobolectricRuntime by tasks.registering(Copy::class) {
-    from(robolectricRuntime)
+    // Two configurations: Gradle would otherwise treat the two versions of the same module
+    // as one dependency and stage only the newest jar.
+    from(robolectricSdk33)
+    from(robolectricSdk34)
     into(layout.buildDirectory.dir("robolectric-deps"))
 }
 
@@ -137,8 +141,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.robolectric)
-    add("robolectricRuntime", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i6")
-    add("robolectricRuntime", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i6")
+    add("robolectricSdk33", "org.robolectric:android-all-instrumented:13-robolectric-9030017-i6")
+    add("robolectricSdk34", "org.robolectric:android-all-instrumented:14-robolectric-10818077-i6")
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.junit)
 }
