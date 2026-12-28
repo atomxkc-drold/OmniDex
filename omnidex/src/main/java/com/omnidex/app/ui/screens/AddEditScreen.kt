@@ -1399,7 +1399,7 @@ private fun matchesExpiry(expiresAt: Long?, days: Int): Boolean {
 
 private fun expirySummary(expiresAt: Long?): String {
     if (expiresAt == null) return "Never"
-    val date = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(expiresAt))
+    val date = com.omnidex.app.ui.Dates.format("d MMM yyyy", expiresAt)
     return if (expiresAt < System.currentTimeMillis()) "$date · expired" else date
 }
 

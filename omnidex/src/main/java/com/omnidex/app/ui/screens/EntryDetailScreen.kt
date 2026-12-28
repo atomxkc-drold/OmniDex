@@ -945,7 +945,7 @@ private fun validateJson(value: String): Boolean {
 
 private fun expiryLabel(entry: VaultEntry): String {
     val expires = entry.expiresAt ?: return "Never"
-    val date = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(expires))
+    val date = com.omnidex.app.ui.Dates.format("d MMM yyyy", expires)
     return when {
         entry.isExpired() -> "Expired $date"
         entry.expiresSoon() -> "Expires $date"

@@ -50,7 +50,7 @@ fun HistoryScreen(
     onRollback: (HistoryPoint) -> Unit
 ) {
     val colors = OmniDexTheme.colors
-    val dateFormat = SimpleDateFormat("d MMM yyyy · HH:mm", Locale.getDefault())
+    val stamp = { millis: Long -> com.omnidex.app.ui.Dates.format("d MMM yyyy · HH:mm", millis) }
     var pending by remember { mutableStateOf<HistoryPoint?>(null) }
 
     AppBackground(Modifier.fillMaxSize()) {
@@ -129,7 +129,7 @@ fun HistoryScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = dateFormat.format(Date(point.timestamp)),
+                                text = stamp(point.timestamp),
                                 color = colors.textPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
@@ -188,7 +188,7 @@ fun HistoryScreen(
             title = { Text("Restore this version?") },
             text = {
                 Text(
-                    "This snapshot from " + dateFormat.format(Date(point.timestamp)) +
+                    "This snapshot from " + stamp(point.timestamp) +
                         " restores: ${changes.joinToString()}. The current value is snapshotted first, " +
                         "so the change can be undone."
                 )
